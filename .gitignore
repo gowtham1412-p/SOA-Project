@@ -1,0 +1,13 @@
+# Maven build output
+**/target/
+
+# Frontend dependencies and build output
+frontend/node_modules/
+frontend/dist/
+
+# Runtime logs
+logs/*.log
+
+# IDE and local environment files
+.idea/
+*.iml

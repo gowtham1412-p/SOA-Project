@@ -1,0 +1,57 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "type": "java",
+            "name": "1. Eureka Server (:8761)",
+            "request": "launch",
+            "mainClass": "com.starlight.eureka.EurekaServerApplication",
+            "projectName": "eureka-server",
+            "vmArgs": "-Xms64m -Xmx256m"
+        },
+        {
+            "type": "java",
+            "name": "2. User Service (:8083)",
+            "request": "launch",
+            "mainClass": "com.starlight.user.UserServiceApplication",
+            "projectName": "user-service",
+            "vmArgs": "-Xms64m -Xmx256m"
+        },
+        {
+            "type": "java",
+            "name": "3. Room Service (:8081)",
+            "request": "launch",
+            "mainClass": "com.starlight.room.RoomServiceApplication",
+            "projectName": "room-service",
+            "vmArgs": "-Xms64m -Xmx256m"
+        },
+        {
+            "type": "java",
+            "name": "4. Booking Service (:8082)",
+            "request": "launch",
+            "mainClass": "com.starlight.booking.BookingServiceApplication",
+            "projectName": "booking-service",
+            "vmArgs": "-Xms64m -Xmx256m"
+        },
+        {
+            "type": "java",
+            "name": "5. API Gateway (:8080)",
+            "request": "launch",
+            "mainClass": "com.starlight.gateway.ApiGatewayApplication",
+            "projectName": "api-gateway",
+            "vmArgs": "-Xms64m -Xmx256m"
+        }
+    ],
+    "compounds": [
+        {
+            "name": "Run All Microservices",
+            "configurations": [
+                "1. Eureka Server (:8761)",
+                "2. User Service (:8083)",
+                "3. Room Service (:8081)",
+                "4. Booking Service (:8082)",
+                "5. API Gateway (:8080)"
+            ]
+        }
+    ]
+}

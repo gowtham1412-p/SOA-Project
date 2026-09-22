@@ -1,0 +1,1110 @@
+================================================================================
+ STARLIGHT STAYS & RESORTS - COMPLETE IMPLEMENTATION OF ALL PHASES
+ Multi-Property Hospitality Reservation & Management System (SOA / Microservices)
+================================================================================
+
+TABLE OF CONTENTS
+--------------------------------------------------------------------------------
+1. SYSTEM ARCHITECTURE & PORT MAP
+2. DATABASE SETUP & SCHEMAS (PostgreSQL / MySQL Compatible)
+3. PHASE 1: FOUNDATION & SERVICE DISCOVERY (Eureka Server)
+4. PHASE 2: CORE MICROSERVICES IMPLEMENTATION
+   4.1 User Service (Registration, Authentication, User Management)
+   4.2 Room Service (Catalog, Inventory, Availability Search)
+   4.3 Booking Service (Reservations & Overlap Double-Booking Guard)
+5. PHASE 3: JWT AUTHENTICATION, ROLES & OPENFEIGN INTER-SERVICE CLIENT
+   5.1 JWT Token Generation & Structure
+   5.2 Role-Based Access Control (USER vs ADMIN)
+   5.3 OpenFeign Declarative HTTP Client (ROOM-SERVICE Integration)
+6. PHASE 4: SPRING CLOUD API GATEWAY (Port 8080)
+   6.1 Gateway Architecture & Reactive WebFlux Model
+   6.2 Route Mapping (Eureka lb:// Dynamic Routing)
+   6.3 Reactive Gateway JWT Authentication Filter & Claim Forwarding
+   6.4 Gateway-Level CORS Configuration
+7. PHASE 5: VERIFICATION, STARTUP ORDER & 19 INTEGRATION WORKFLOWS
+   7.1 Startup Order & Scripts
+   7.2 19 Integration Test Scenarios & cURL / Postman Commands
+   7.3 Common Errors & Solutions
+
+
+================================================================================
+1. SYSTEM ARCHITECTURE & PORT MAP
+================================================================================
+
+Architecture Diagram:
+
+          [ React Single Page Application (SPA) ]
+                    http://localhost:5173
+                              |
+                              | (HTTP / REST API requests)
+                              v
+          +---------------------------------------+
+          |     SPRING CLOUD API GATEWAY          |  Port: 8080
+          |  - Reactive WebFlux / Netty           |
+          |  - Centralized CORS Handler           |
+          |  - Gateway JWT Authentication Filter  |
+          |  - Header Propagation (X-User-*)      |
+          +---------------------------------------+
+               |                 |             |
+     /users/** |       /rooms/** |             | /bookings/**
+     lb://USER |       lb://ROOM |             | lb://BOOKING
+               v                 v             v
+       +-------------+   +-------------+  +-----------------+
+       | USER-SERVICE|   | ROOM-SERVICE|  | BOOKING-SERVICE |
+       | Port: 8083  |   | Port: 8081  |  | Port: 8082      |
+       | BCrypt, JWT |   | Room Catalog|  | Overlap Guard   |
+       +-------------+   +-------------+  +-----------------+
+              ^                 ^                  |
+              |                 +--- OpenFeign ----+
+              |                      (Room check)
+              v
+   +--------------------+
+   |   EUREKA SERVER    |  Port: 8761
+   | Service Discovery  |  http://localhost:8761
+   +--------------------+
+
+Port Allocation Map:
+--------------------------------------------------------------------------------
+Service Name       Port  Engine / DB           Purpose
+--------------------------------------------------------------------------------
+eureka-server      8761  Spring Cloud Netflix  Service Registry & Discovery
+api-gateway        8080  Spring Cloud Gateway  Single Client Entry Point, CORS, JWT
+room-service       8081  Spring Boot 3 / JPA   Room Inventory, Pricing, Availability
+booking-service    8082  Spring Boot 3 / JPA   Reservations, Conflict & Overlap Check
+user-service       8083  Spring Boot 3 / JPA   Auth, BCrypt, JWT Provider, Profiles
+Frontend App       5173  React 18 + Vite       Single Page Application UI
+MySQL/Postgres     5433  RDBMS Database        Data Persistence
+--------------------------------------------------------------------------------
+
+
+================================================================================
+2. DATABASE SETUP & SCHEMAS
+================================================================================
+
+Three isolated databases are utilized (one per microservice) to maintain true
+microservice isolation (Database-per-Service pattern).
+
+Database Names:
+- starlight_user_db
+- starlight_room_db
+- starlight_booking_db
+
+SQL Schema Definitions:
+
+-- 1. USER SERVICE DATABASE
+CREATE DATABASE starlight_user_db;
+\c starlight_user_db;
+
+CREATE TABLE IF NOT EXISTS users (
+    id BIGSERIAL PRIMARY KEY,
+    name VARCHAR(100) NOT NULL,
+    email VARCHAR(150) NOT NULL UNIQUE,
+    password VARCHAR(255) NOT NULL,
+    role VARCHAR(50) NOT NULL DEFAULT 'USER',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 2. ROOM SERVICE DATABASE
+CREATE DATABASE starlight_room_db;
+\c starlight_room_db;
+
+CREATE TABLE IF NOT EXISTS rooms (
+    room_id BIGSERIAL PRIMARY KEY,
+    room_number VARCHAR(50) NOT NULL UNIQUE,
+    room_type VARCHAR(100) NOT NULL,
+    price NUMERIC(10, 2) NOT NULL,
+    capacity INT NOT NULL DEFAULT 2,
+    amenities VARCHAR(255),
+    availability_status VARCHAR(50) NOT NULL DEFAULT 'AVAILABLE',
+    description TEXT
+);
+
+-- 3. BOOKING SERVICE DATABASE
+CREATE DATABASE starlight_booking_db;
+\c starlight_booking_db;
+
+CREATE TABLE IF NOT EXISTS bookings (
+    booking_id BIGSERIAL PRIMARY KEY,
+    user_id BIGINT NOT NULL,
+    room_id BIGINT NOT NULL,
+    check_in_date DATE NOT NULL,
+    check_out_date DATE NOT NULL,
+    status VARCHAR(50) NOT NULL DEFAULT 'CONFIRMED',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+
+================================================================================
+3. PHASE 1: FOUNDATION & SERVICE DISCOVERY (Eureka Server)
+================================================================================
+
+Purpose:
+Provides centralized dynamic service registration and health monitoring.
+Eliminates hardcoded hostnames and ports between microservices and the gateway.
+
+A. Root pom.xml (Aggregator):
+--------------------------------------------------------------------------------
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 
+         http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <groupId>com.starlight</groupId>
+    <artifactId>starlight-parent</artifactId>
+    <version>1.0.0</version>
+    <packaging>pom</packaging>
+
+    <modules>
+        <module>eureka-server</module>
+        <module>api-gateway</module>
+        <module>room-service</module>
+        <module>booking-service</module>
+        <module>user-service</module>
+    </modules>
+
+    <properties>
+        <java.version>17</java.version>
+        <spring.boot.version>3.2.5</spring.boot.version>
+        <spring.cloud.version>2023.0.1</spring.cloud.version>
+    </properties>
+</project>
+
+B. Eureka Server (eureka-server/pom.xml):
+--------------------------------------------------------------------------------
+Dependencies:
+- spring-cloud-starter-netflix-eureka-server
+
+C. Eureka Server Entry Point (EurekaServerApplication.java):
+--------------------------------------------------------------------------------
+package com.starlight.eureka;
+
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.cloud.netflix.eureka.server.EnableEurekaServer;
+
+@SpringBootApplication
+@EnableEurekaServer
+public class EurekaServerApplication {
+    public static void main(String[] args) {
+        SpringApplication.run(EurekaServerApplication.class, args);
+    }
+}
+
+D. Eureka Server application.properties:
+--------------------------------------------------------------------------------
+server.port=8761
+spring.application.name=eureka-server
+
+# Standalone configuration - do not register with itself
+eureka.client.register-with-eureka=false
+eureka.client.fetch-registry=false
+eureka.server.enable-self-preservation=false
+
+
+================================================================================
+4. PHASE 2: CORE MICROSERVICES IMPLEMENTATION
+================================================================================
+
+--------------------------------------------------------------------------------
+4.1 USER SERVICE (Port 8083)
+--------------------------------------------------------------------------------
+Package: com.starlight.user
+
+Entities:
+- User:
+  - id (Long, Primary Key)
+  - name (String)
+  - email (String, Unique)
+  - password (String, BCrypt hashed)
+  - role (String: 'USER', 'ADMIN')
+
+Data Transfer Objects (DTOs):
+- RegisterRequest: { name, email, password, role }
+- LoginRequest: { email, password }
+- LoginResponse: { token, type="Bearer", userId, email, name, role }
+- UserResponse: { id, name, email, role }
+
+User Service Implementation (UserServiceImpl.java snippet):
+--------------------------------------------------------------------------------
+@Override
+public UserResponse register(RegisterRequest request) {
+    if (userRepository.existsByEmail(request.getEmail())) {
+        throw new UserAlreadyExistsException("Email is already registered");
+    }
+    User user = new User();
+    user.setName(request.getName());
+    user.setEmail(request.getEmail());
+    user.setPassword(passwordEncoder.encode(request.getPassword()));
+    user.setRole(request.getRole() != null ? request.getRole().toUpperCase() : "USER");
+    User saved = userRepository.save(user);
+    return mapToResponse(saved);
+}
+
+@Override
+public LoginResponse login(LoginRequest request) {
+    User user = userRepository.findByEmail(request.getEmail())
+            .orElseThrow(() -> new InvalidCredentialsException("Invalid email or password"));
+
+    if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {
+        throw new InvalidCredentialsException("Invalid email or password");
+    }
+
+    String token = jwtTokenProvider.generateToken(
+            user.getId(), user.getEmail(), user.getName(), user.getRole());
+
+    return new LoginResponse(token, "Bearer", user.getId(), user.getEmail(),
+            user.getName(), user.getRole());
+}
+
+User Controller Endpoints:
+- POST /users/register -> Register user (Returns HTTP 201)
+- POST /users/login    -> Authenticate & receive JWT (Returns HTTP 200)
+- GET  /users/{id}     -> Get user profile (Returns HTTP 200)
+- GET  /users          -> List all users (Returns HTTP 200)
+
+
+--------------------------------------------------------------------------------
+4.2 ROOM SERVICE (Port 8081)
+--------------------------------------------------------------------------------
+Package: com.starlight.room
+
+Entities:
+- Room:
+  - roomId (Long, Primary Key)
+  - roomNumber (String, Unique)
+  - roomType (String: DELUXE, SUITE, OCEAN_VIEW, PRESIDENTIAL_VILLA)
+  - price (BigDecimal / Double)
+  - capacity (Integer)
+  - amenities (String)
+  - availabilityStatus (String: 'AVAILABLE', 'MAINTENANCE', 'BOOKED')
+  - description (String)
+
+Availability Search Algorithm (RoomServiceImpl.java):
+--------------------------------------------------------------------------------
+When checking available rooms between checkIn and checkOut dates:
+1. Fetch all rooms marked with availabilityStatus = 'AVAILABLE'.
+2. If checkIn and checkOut parameters are provided:
+   Query the Booking Service endpoint:
+   GET http://localhost:8082/bookings/booked-room-ids?checkIn=...&checkOut=...
+3. Filter out any room IDs that are present in the booked list.
+4. Return only unbooked, active rooms.
+
+Room Controller Endpoints:
+- POST   /rooms           -> Create room (Admin only, Returns HTTP 201)
+- GET    /rooms           -> List all rooms (Public, Returns HTTP 200)
+- GET    /rooms/available -> Search available rooms by date (Returns HTTP 200)
+- GET    /rooms/{id}      -> Get room details by ID (Returns HTTP 200)
+- PUT    /rooms/{id}      -> Update room (Admin only, Returns HTTP 200)
+- DELETE /rooms/{id}      -> Delete room (Admin only, Returns HTTP 200)
+
+
+--------------------------------------------------------------------------------
+4.3 BOOKING SERVICE (Port 8082)
+--------------------------------------------------------------------------------
+Package: com.starlight.booking
+
+Entities:
+- Booking:
+  - bookingId (Long, Primary Key)
+  - userId (Long)
+  - roomId (Long)
+  - checkInDate (LocalDate)
+  - checkOutDate (LocalDate)
+  - status (String: 'CONFIRMED', 'CANCELLED')
+  - createdAt (LocalDateTime)
+
+The Double-Booking Overlap Detection Algorithm:
+--------------------------------------------------------------------------------
+Mathematical Overlap Rule:
+Two date ranges [A_in, A_out] and [B_in, B_out] overlap IF AND ONLY IF:
+(existing.checkInDate < newCheckOutDate) AND (existing.checkOutDate > newCheckInDate)
+
+Rules Enforced:
+1. Consecutive check-ins are allowed:
+   If Booking A is Oct 10 to Oct 15, and Booking B is Oct 15 to Oct 20:
+   existing.checkOutDate (15) > newCheckInDate (15) is FALSE -> ALLOWED.
+2. Intersecting bookings are rejected:
+   If Booking A is Oct 10 to Oct 15, and Booking B is Oct 12 to Oct 18:
+   (10 < 18) is TRUE AND (15 > 12) is TRUE -> CONFLICT! REJECT WITH 409 CONFLICT.
+3. Cancellation policy:
+   Only status = 'CONFIRMED' bookings block rooms. When a booking is cancelled
+   (status = 'CANCELLED'), it immediately ceases to block the room dates.
+
+BookingRepository JPQL Overlap Query:
+--------------------------------------------------------------------------------
+@Query("SELECT b FROM Booking b WHERE b.roomId = :roomId AND UPPER(b.status) = 'CONFIRMED' " +
+       "AND b.checkInDate < :newCheckOutDate AND b.checkOutDate > :newCheckInDate")
+List<Booking> findOverlappingBookings(
+        @Param("roomId") Long roomId,
+        @Param("newCheckInDate") LocalDate newCheckInDate,
+        @Param("newCheckOutDate") LocalDate newCheckOutDate);
+
+Booking Creation Logic (BookingServiceImpl.java):
+--------------------------------------------------------------------------------
+@Override
+public Booking createBooking(BookingRequest request) {
+    Long roomId = request.getRoomId();
+    LocalDate checkIn = request.getCheckInDate();
+    LocalDate checkOut = request.getCheckOutDate();
+
+    // 1. Validate dates
+    if (checkIn == null || checkOut == null) {
+        throw new BadRequestException("Check-in and check-out dates are required");
+    }
+    if (checkIn.isBefore(LocalDate.now())) {
+        throw new BadRequestException("Check-in date cannot be in the past");
+    }
+    if (!checkOut.isAfter(checkIn)) {
+        throw new BadRequestException("Check-out date must be strictly after check-in date");
+    }
+
+    // 2. Inter-service validation via OpenFeign (ROOM-SERVICE)
+    RoomDto room = verifyAndFetchRoomInfo(roomId);
+    if (room != null && !"AVAILABLE".equalsIgnoreCase(room.getAvailabilityStatus())) {
+        throw new BadRequestException("Room " + roomId + " is not available in inventory");
+    }
+
+    // 3. Check for double booking conflicts
+    List<Booking> overlapping = bookingRepository.findOverlappingBookings(roomId, checkIn, checkOut);
+    if (!overlapping.isEmpty()) {
+        Booking conflict = overlapping.get(0);
+        throw new BookingConflictException("Room " + roomId + " is already booked for the selected dates. " +
+                "Existing confirmed booking: " + conflict.getCheckInDate() + " to " + conflict.getCheckOutDate() + ".");
+    }
+
+    // 4. Save confirmed booking
+    Booking booking = new Booking();
+    booking.setUserId(request.getUserId());
+    booking.setRoomId(roomId);
+    booking.setCheckInDate(checkIn);
+    booking.setCheckOutDate(checkOut);
+    booking.setStatus("CONFIRMED");
+
+    return bookingRepository.save(booking);
+}
+
+Booking Controller Endpoints:
+- POST   /bookings                 -> Create reservation (Returns HTTP 201 or 409)
+- GET    /bookings                 -> List all reservations (Returns HTTP 200)
+- GET    /bookings/{id}            -> Get reservation by ID (Returns HTTP 200)
+- GET    /bookings/user/{userId}   -> View own reservations (Returns HTTP 200)
+- DELETE /bookings/{id}            -> Cancel reservation (Returns HTTP 200)
+- GET    /bookings/booked-room-ids -> Query booked IDs for date range (Returns HTTP 200)
+
+
+================================================================================
+5. PHASE 3: JWT AUTHENTICATION, ROLES & OPENFEIGN INTER-SERVICE CLIENT
+================================================================================
+
+--------------------------------------------------------------------------------
+5.1 JWT TOKEN GENERATION & STRUCTURE
+--------------------------------------------------------------------------------
+Algorithm: HMAC-SHA256 (HS256)
+Secret Key: 256-bit Hex Key:
+`404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970`
+Expiration: 24 hours (86,400,000 milliseconds)
+
+Claims Payload:
+{
+  "sub": "user@example.com",       // Subject (Email)
+  "userId": 1,                     // Database primary key ID
+  "role": "ROLE_USER" / "ROLE_ADMIN", // Authorization authority
+  "name": "Jane Doe",              // User full name
+  "iat": 1711000000,               // Issued at timestamp
+  "exp": 1711086400                // Expiration timestamp
+}
+
+Implementation (JwtTokenProvider.java in user-service):
+--------------------------------------------------------------------------------
+package com.starlight.user.security;
+
+import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.SignatureAlgorithm;
+import io.jsonwebtoken.security.Keys;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+
+import java.security.Key;
+import java.util.Date;
+import java.util.HashMap;
+import java.util.Map;
+
+@Component
+public class JwtTokenProvider {
+
+    @Value("${jwt.secret:404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}")
+    private String jwtSecret;
+
+    @Value("${jwt.expiration-ms:86400000}")
+    private long jwtExpirationMs;
+
+    private Key getSigningKey() {
+        return Keys.hmacShaKeyFor(jwtSecret.getBytes());
+    }
+
+    public String generateToken(Long userId, String email, String name, String role) {
+        Date now = new Date();
+        Date expiryDate = new Date(now.getTime() + jwtExpirationMs);
+
+        Map<String, Object> claims = new HashMap<>();
+        claims.put("userId", userId);
+        claims.put("role", role);
+        claims.put("name", name);
+
+        return Jwts.builder()
+                .setClaims(claims)
+                .setSubject(email)
+                .setIssuedAt(now)
+                .setExpiration(expiryDate)
+                .signWith(getSigningKey(), SignatureAlgorithm.HS256)
+                .compact();
+    }
+}
+
+
+--------------------------------------------------------------------------------
+5.2 ROLE-BASED ACCESS CONTROL (RBAC) MATRIX
+--------------------------------------------------------------------------------
+Resource Endpoint              Method    Role Required   Description
+--------------------------------------------------------------------------------
+/users/register                POST      Public          Create new account
+/users/login                   POST      Public          Log in & receive JWT
+/rooms                         GET       Public          View catalog
+/rooms/available               GET       Public          Check availability
+/rooms                         POST      ADMIN           Add new room
+/rooms/{id}                    PUT       ADMIN           Update room details
+/rooms/{id}                    DELETE    ADMIN           Remove room from catalog
+/bookings                      POST      USER / ADMIN    Book a room
+/bookings/user/{id}            GET       USER / ADMIN    View user reservations
+/bookings/{id}                 DELETE    USER / ADMIN    Cancel reservation
+/bookings                      GET       ADMIN           View all reservations
+--------------------------------------------------------------------------------
+
+
+--------------------------------------------------------------------------------
+5.3 OPENFEIGN DECLARATIVE HTTP CLIENT (booking-service)
+--------------------------------------------------------------------------------
+The Booking Service calls Room Service directly over Eureka discovery without
+hardcoding IP addresses or ports.
+
+Feign Client Interface (RoomClient.java in booking-service):
+--------------------------------------------------------------------------------
+package com.starlight.booking.client;
+
+import com.starlight.booking.dto.RoomDto;
+import org.springframework.cloud.openfeign.FeignClient;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+
+@FeignClient(name = "ROOM-SERVICE")
+public interface RoomClient {
+
+    @GetMapping("/rooms/{id}")
+    RoomDto getRoomById(@PathVariable("id") Long id);
+}
+
+Application Entry Point (BookingServiceApplication.java):
+--------------------------------------------------------------------------------
+@SpringBootApplication
+@EnableDiscoveryClient
+@EnableFeignClients
+public class BookingServiceApplication {
+    public static void main(String[] args) {
+        SpringApplication.run(BookingServiceApplication.class, args);
+    }
+}
+
+
+================================================================================
+6. PHASE 4: SPRING CLOUD API GATEWAY (Port 8080)
+================================================================================
+
+--------------------------------------------------------------------------------
+6.1 GATEWAY ARCHITECTURE & REACTIVE WEBFLUX MODEL
+--------------------------------------------------------------------------------
+Spring Cloud Gateway is built on Spring WebFlux and Project Reactor running on
+the non-blocking Netty engine.
+Crucial: Do NOT include `spring-boot-starter-web` (Tomcat) in api-gateway,
+as Tomcat and Netty will conflict and prevent startup.
+
+api-gateway pom.xml Dependencies:
+- spring-cloud-starter-gateway
+- spring-cloud-starter-netflix-eureka-client
+- spring-cloud-starter-loadbalancer
+- jjwt-api (0.11.5)
+- jjwt-impl (0.11.5)
+- jjwt-jackson (0.11.5)
+
+
+--------------------------------------------------------------------------------
+6.2 ROUTE MAPPING CONFIGURATION
+--------------------------------------------------------------------------------
+File: api-gateway/src/main/resources/application.properties
+--------------------------------------------------------------------------------
+server.port=8080
+spring.application.name=api-gateway
+
+# Discovery Locator
+spring.cloud.gateway.discovery.locator.enabled=true
+spring.cloud.gateway.discovery.locator.lower-case-service-id=true
+
+# Route 1: User Service
+spring.cloud.gateway.routes[0].id=user-service-route
+spring.cloud.gateway.routes[0].uri=lb://USER-SERVICE
+spring.cloud.gateway.routes[0].predicates[0]=Path=/users/**, /api/users/**
+
+# Route 2: Room Service
+spring.cloud.gateway.routes[1].id=room-service-route
+spring.cloud.gateway.routes[1].uri=lb://ROOM-SERVICE
+spring.cloud.gateway.routes[1].predicates[0]=Path=/rooms/**, /api/rooms/**
+
+# Route 3: Booking Service
+spring.cloud.gateway.routes[2].id=booking-service-route
+spring.cloud.gateway.routes[2].uri=lb://BOOKING-SERVICE
+spring.cloud.gateway.routes[2].predicates[0]=Path=/bookings/**, /api/bookings/**
+
+# Eureka Client
+eureka.client.service-url.defaultZone=http://localhost:8761/eureka/
+eureka.instance.prefer-ip-address=true
+eureka.instance.instance-id=${spring.application.name}:${server.port}
+
+# JWT Secret (Synchronized with user-service)
+jwt.secret=404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970
+
+
+--------------------------------------------------------------------------------
+6.3 REACTIVE GATEWAY JWT AUTHENTICATION FILTER
+--------------------------------------------------------------------------------
+File: api-gateway/src/main/java/com/starlight/gateway/filter/JwtAuthenticationFilter.java
+
+Key Responsibilities:
+1. Intercepts every incoming HTTP request.
+2. Immediately bypasses preflight HTTP OPTIONS requests so CORS handshakes succeed.
+3. Permits public endpoints (`/users/register`, `/users/login`, `GET /rooms/**`).
+4. Extracts `Authorization: Bearer <token>` for protected endpoints.
+5. Validates JWT signature and expiration using `JwtTokenValidator`.
+6. Enforces RBAC: verifies `ROLE_ADMIN` on POST/PUT/DELETE `/rooms/**`.
+7. Mutates downstream request to inject decoded headers:
+   - `X-User-Id`: User's primary key ID
+   - `X-User-Email`: User's email
+   - `X-User-Role`: User's role (USER or ADMIN)
+   - `Authorization`: Original Bearer token preserved
+8. Emits standard JSON HTTP 401 Unauthorized or 403 Forbidden responses on failure.
+
+Filter Code:
+--------------------------------------------------------------------------------
+package com.starlight.gateway.filter;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.starlight.gateway.security.JwtTokenValidator;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.cloud.gateway.filter.GatewayFilterChain;
+import org.springframework.cloud.gateway.filter.GlobalFilter;
+import org.springframework.core.Ordered;
+import org.springframework.core.io.buffer.DataBuffer;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.server.reactive.ServerHttpRequest;
+import org.springframework.http.server.reactive.ServerHttpResponse;
+import org.springframework.stereotype.Component;
+import org.springframework.web.server.ServerWebExchange;
+import reactor.core.publisher.Mono;
+
+import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+@Component
+public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
+
+    private static final Logger log = LoggerFactory.getLogger(JwtAuthenticationFilter.class);
+    private final JwtTokenValidator tokenValidator;
+    private final ObjectMapper objectMapper = new ObjectMapper();
+
+    private static final List<String> PUBLIC_ENDPOINTS = List.of(
+            "/users/register",
+            "/users/login",
+            "/api/users/register",
+            "/api/users/login",
+            "/eureka"
+    );
+
+    public JwtAuthenticationFilter(JwtTokenValidator tokenValidator) {
+        this.tokenValidator = tokenValidator;
+    }
+
+    @Override
+    public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
+        ServerHttpRequest request = exchange.getRequest();
+        String path = request.getURI().getPath();
+
+        // 1. Allow preflight OPTIONS requests for CORS
+        if (request.getMethod() == HttpMethod.OPTIONS) {
+            return chain.filter(exchange);
+        }
+
+        String authHeader = request.getHeaders().getFirst(HttpHeaders.AUTHORIZATION);
+
+        // 2. Allow public endpoints
+        if (isPublicEndpoint(request)) {
+            if (authHeader != null && authHeader.startsWith("Bearer ")) {
+                String token = authHeader.substring(7);
+                if (tokenValidator.validateToken(token)) {
+                    try {
+                        Long userId = tokenValidator.getUserIdFromToken(token);
+                        String email = tokenValidator.getEmailFromToken(token);
+                        String role = tokenValidator.getRoleFromToken(token);
+
+                        ServerHttpRequest modifiedRequest = exchange.getRequest().mutate()
+                                .header("X-User-Id", String.valueOf(userId))
+                                .header("X-User-Email", email)
+                                .header("X-User-Role", role)
+                                .build();
+                        return chain.filter(exchange.mutate().request(modifiedRequest).build());
+                    } catch (Exception ignored) {}
+                }
+            }
+            return chain.filter(exchange);
+        }
+
+        // 3. Validate Authorization header
+        if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+            return onError(exchange, "Missing or invalid Authorization header. Expected format: 'Authorization: Bearer <token>'", HttpStatus.UNAUTHORIZED);
+        }
+
+        // 4. Validate JWT Token
+        String token = authHeader.substring(7);
+        if (!tokenValidator.validateToken(token)) {
+            return onError(exchange, "Invalid or expired JWT token.", HttpStatus.UNAUTHORIZED);
+        }
+
+        // 5. Extract claims and propagate identity headers downstream
+        try {
+            Long userId = tokenValidator.getUserIdFromToken(token);
+            String email = tokenValidator.getEmailFromToken(token);
+            String role = tokenValidator.getRoleFromToken(token);
+
+            // Enforce ADMIN role for room modification
+            if (isRoomMutationEndpoint(request)) {
+                if (role == null || !role.equalsIgnoreCase("ADMIN")) {
+                    return onError(exchange, "Access denied. Only ADMIN users are authorized to modify room inventory.", HttpStatus.FORBIDDEN);
+                }
+            }
+
+            ServerHttpRequest modifiedRequest = exchange.getRequest().mutate()
+                    .header("X-User-Id", String.valueOf(userId))
+                    .header("X-User-Email", email)
+                    .header("X-User-Role", role)
+                    .build();
+
+            return chain.filter(exchange.mutate().request(modifiedRequest).build());
+
+        } catch (Exception ex) {
+            return onError(exchange, "Could not process JWT token claims: " + ex.getMessage(), HttpStatus.UNAUTHORIZED);
+        }
+    }
+
+    private boolean isPublicEndpoint(ServerHttpRequest request) {
+        String path = request.getURI().getPath();
+        HttpMethod method = request.getMethod();
+
+        if (PUBLIC_ENDPOINTS.stream().anyMatch(path::equalsIgnoreCase) ||
+                path.startsWith("/eureka") || path.contains("/h2-console")) {
+            return true;
+        }
+
+        // Public GET requests for rooms catalog and availability
+        if (method == HttpMethod.GET && (path.startsWith("/rooms") || path.startsWith("/api/rooms"))) {
+            return true;
+        }
+
+        return false;
+    }
+
+    private boolean isRoomMutationEndpoint(ServerHttpRequest request) {
+        String path = request.getURI().getPath();
+        HttpMethod method = request.getMethod();
+
+        if (path.startsWith("/rooms") || path.startsWith("/api/rooms")) {
+            return method == HttpMethod.POST || method == HttpMethod.PUT || method == HttpMethod.DELETE;
+        }
+        return false;
+    }
+
+    private Mono<Void> onError(ServerWebExchange exchange, String message, HttpStatus httpStatus) {
+        ServerHttpResponse response = exchange.getResponse();
+        response.setStatusCode(httpStatus);
+        response.getHeaders().setContentType(MediaType.APPLICATION_JSON);
+
+        Map<String, Object> errorDetails = new LinkedHashMap<>();
+        errorDetails.put("timestamp", LocalDateTime.now().toString());
+        errorDetails.put("status", httpStatus.value());
+        errorDetails.put("error", httpStatus.getReasonPhrase());
+        errorDetails.put("message", message);
+        errorDetails.put("path", exchange.getRequest().getURI().getPath());
+
+        byte[] bytes;
+        try {
+            bytes = objectMapper.writeValueAsBytes(errorDetails);
+        } catch (JsonProcessingException e) {
+            bytes = ("{\"error\":\"" + message + "\"}").getBytes();
+        }
+
+        DataBuffer buffer = response.bufferFactory().wrap(bytes);
+        return response.writeWith(Mono.just(buffer));
+    }
+
+    @Override
+    public int getOrder() {
+        return -100; // Run before routing filters
+    }
+}
+
+
+--------------------------------------------------------------------------------
+6.4 GATEWAY-LEVEL CORS CONFIGURATION
+--------------------------------------------------------------------------------
+File: api-gateway/src/main/java/com/starlight/gateway/config/CorsConfig.java
+
+Programmatic reactive `CorsWebFilter` with `HIGHEST_PRECEDENCE` guarantees preflight
+`OPTIONS` requests from `http://localhost:5173` receive valid `Access-Control-Allow-*`
+headers before any filtering logic triggers.
+
+Code:
+--------------------------------------------------------------------------------
+package com.starlight.gateway.config;
+
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.reactive.CorsWebFilter;
+import org.springframework.web.cors.reactive.UrlBasedCorsConfigurationSource;
+
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+
+@Configuration
+public class CorsConfig {
+
+    @Bean
+    @Order(Ordered.HIGHEST_PRECEDENCE)
+    public CorsWebFilter corsWebFilter() {
+        CorsConfiguration corsConfig = new CorsConfiguration();
+        corsConfig.setAllowedOriginPatterns(List.of("http://localhost:*", "http://127.0.0.1:*"));
+        corsConfig.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"));
+        corsConfig.setAllowedHeaders(Collections.singletonList("*"));
+        corsConfig.setAllowCredentials(true);
+        corsConfig.setMaxAge(3600L);
+
+        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+        source.registerCorsConfiguration("/**", corsConfig);
+
+        return new CorsWebFilter(source);
+    }
+}
+
+
+================================================================================
+7. PHASE 5: VERIFICATION, STARTUP ORDER & 19 INTEGRATION WORKFLOWS
+================================================================================
+
+--------------------------------------------------------------------------------
+7.1 STARTUP ORDER & EXACT COMMANDS
+--------------------------------------------------------------------------------
+All services MUST be compiled first from root:
+mvn clean package -DskipTests
+
+Startup Order:
+1. Eureka Discovery Server (Must be ready first)
+   java -jar eureka-server/target/eureka-server-1.0.0.jar
+   Wait until http://localhost:8761 responds.
+
+2. User Service
+   java -jar user-service/target/user-service-1.0.0.jar
+
+3. Room Service
+   java -jar room-service/target/room-service-1.0.0.jar
+
+4. Booking Service (Depends on Room Service via Feign)
+   java -jar booking-service/target/booking-service-1.0.0.jar
+
+5. API Gateway (Frontend entry point)
+   java -jar api-gateway/target/api-gateway-1.0.0.jar
+
+6. React Frontend
+   cd frontend
+   npm run dev
+   Access at http://localhost:5173
+
+
+--------------------------------------------------------------------------------
+7.2 THE 19 COMPLETE INTEGRATION TEST WORKFLOWS (Through API Gateway Port 8080)
+--------------------------------------------------------------------------------
+
+Workflow 1: User Registration
+--------------------------------------------------
+Request:
+POST http://localhost:8080/users/register
+Content-Type: application/json
+
+{
+  "name": "Jane User",
+  "email": "jane@example.com",
+  "password": "Password123!",
+  "role": "USER"
+}
+Expected Response: 201 Created
+{
+  "id": 1,
+  "name": "Jane User",
+  "email": "jane@example.com",
+  "role": "USER"
+}
+
+Workflow 2: User Login
+--------------------------------------------------
+Request:
+POST http://localhost:8080/users/login
+Content-Type: application/json
+
+{
+  "email": "jane@example.com",
+  "password": "Password123!"
+}
+Expected Response: 200 OK
+{
+  "token": "eyJhbGciOiJIUzI1NiJ9...",
+  "type": "Bearer",
+  "userId": 1,
+  "email": "jane@example.com",
+  "name": "Jane User",
+  "role": "USER"
+}
+
+Workflow 3: JWT Token Verification
+--------------------------------------------------
+Verify that the token returned contains claims:
+- sub: "jane@example.com"
+- userId: 1
+- role: "USER"
+
+Workflow 4: JWT Protected API Access
+--------------------------------------------------
+Request:
+GET http://localhost:8080/bookings/user/1
+Header: Authorization: Bearer <USER_JWT_TOKEN>
+Expected Response: 200 OK (JSON array of user's bookings)
+
+Workflow 5: Admin Login
+--------------------------------------------------
+Request:
+POST http://localhost:8080/users/login
+Content-Type: application/json
+
+{
+  "email": "admin@starlight.com",
+  "password": "AdminPassword123!"
+}
+Expected Response: 200 OK with role: "ADMIN"
+
+Workflow 6: Admin Creates a Room
+--------------------------------------------------
+Request:
+POST http://localhost:8080/rooms
+Header: Authorization: Bearer <ADMIN_JWT_TOKEN>
+Content-Type: application/json
+
+{
+  "roomNumber": "101",
+  "roomType": "DELUXE",
+  "price": 180.00,
+  "capacity": 2,
+  "amenities": "King Bed, Ocean View, Wi-Fi",
+  "availabilityStatus": "AVAILABLE",
+  "description": "Luxurious Deluxe Room"
+}
+Expected Response: 201 Created with roomId: 1
+
+Workflow 7: User Searches Available Rooms
+--------------------------------------------------
+Request:
+GET http://localhost:8080/rooms/available?checkIn=2026-10-10&checkOut=2026-10-15
+Expected Response: 200 OK (Contains room 101)
+
+Workflow 8: User Books a Room
+--------------------------------------------------
+Request:
+POST http://localhost:8080/bookings
+Header: Authorization: Bearer <USER_JWT_TOKEN>
+Content-Type: application/json
+
+{
+  "userId": 1,
+  "roomId": 1,
+  "checkInDate": "2026-10-10",
+  "checkOutDate": "2026-10-15"
+}
+Expected Response: 201 Created
+{
+  "bookingId": 1,
+  "userId": 1,
+  "roomId": 1,
+  "checkInDate": "2026-10-10",
+  "checkOutDate": "2026-10-15",
+  "status": "CONFIRMED"
+}
+
+Workflow 9 & 10: Double Booking Attempt & Conflict Rejection
+--------------------------------------------------
+Request:
+POST http://localhost:8080/bookings
+Header: Authorization: Bearer <USER_JWT_TOKEN>
+Content-Type: application/json
+
+{
+  "userId": 2,
+  "roomId": 1,
+  "checkInDate": "2026-10-12",
+  "checkOutDate": "2026-10-18"
+}
+Expected Response: 409 Conflict
+{
+  "timestamp": "2026-09-20T...",
+  "status": 409,
+  "error": "Conflict",
+  "message": "Room 1 is already booked for the selected dates. Existing confirmed booking: 2026-10-10 to 2026-10-15."
+}
+
+Workflow 11: User Views Their Bookings
+--------------------------------------------------
+Request:
+GET http://localhost:8080/bookings/user/1
+Header: Authorization: Bearer <USER_JWT_TOKEN>
+Expected Response: 200 OK (Contains active booking with ID 1)
+
+Workflow 12: User Cancels Booking
+--------------------------------------------------
+Request:
+DELETE http://localhost:8080/bookings/1
+Header: Authorization: Bearer <USER_JWT_TOKEN>
+Expected Response: 200 OK
+{
+  "message": "Booking with ID 1 has been cancelled successfully. The room is now available for new bookings.",
+  "bookingId": "1",
+  "status": "CANCELLED"
+}
+
+Workflow 13: Room Becomes Available Again
+--------------------------------------------------
+Request:
+GET http://localhost:8080/rooms/available?checkIn=2026-10-10&checkOut=2026-10-15
+Expected Response: 200 OK (Room 101 is listed again since old reservation is CANCELLED)
+
+Workflow 14: Admin Updates Room
+--------------------------------------------------
+Request:
+PUT http://localhost:8080/rooms/1
+Header: Authorization: Bearer <ADMIN_JWT_TOKEN>
+Content-Type: application/json
+
+{
+  "roomNumber": "101",
+  "roomType": "PRESIDENTIAL_SUITE",
+  "price": 350.00,
+  "capacity": 4,
+  "amenities": "King Bed, Balcony, Jacuzzi, Ocean View",
+  "availabilityStatus": "AVAILABLE",
+  "description": "Upgraded Presidential Suite"
+}
+Expected Response: 200 OK
+
+Workflow 15: Admin Deletes Room
+--------------------------------------------------
+Request:
+DELETE http://localhost:8080/rooms/1
+Header: Authorization: Bearer <ADMIN_JWT_TOKEN>
+Expected Response: 200 OK
+{
+  "message": "Room with ID 1 deleted successfully"
+}
+
+Workflow 16: Security Validation (401 & 403)
+--------------------------------------------------
+A. Missing Token on Protected API:
+   POST http://localhost:8080/bookings (No Auth Header)
+   Expected Response: 401 Unauthorized
+B. Insufficient Permissions (Regular USER calling Admin API):
+   POST http://localhost:8080/rooms (Header: Bearer <USER_JWT_TOKEN>)
+   Expected Response: 403 Forbidden ("Only ADMIN users are authorized...")
+
+Workflow 17: Centralized Gateway Routing
+--------------------------------------------------
+All traffic goes through Port 8080:
+- http://localhost:8080/users/**    -> Routed to USER-SERVICE (:8083)
+- http://localhost:8080/rooms/**    -> Routed to ROOM-SERVICE (:8081)
+- http://localhost:8080/bookings/** -> Routed to BOOKING-SERVICE (:8082)
+
+Workflow 18: Eureka Discovery Registry Verification
+--------------------------------------------------
+Visit http://localhost:8761
+Under "Instances currently registered with Eureka":
+- API-GATEWAY      (Port 8080, Status: UP)
+- USER-SERVICE     (Port 8083, Status: UP)
+- ROOM-SERVICE     (Port 8081, Status: UP)
+- BOOKING-SERVICE  (Port 8082, Status: UP)
+
+Workflow 19: React Frontend CORS Handling
+--------------------------------------------------
+Preflight Request:
+OPTIONS http://localhost:8080/rooms
+Origin: http://localhost:5173
+Access-Control-Request-Method: GET
+Expected Response: 200 OK with:
+- Access-Control-Allow-Origin: http://localhost:5173
+- Access-Control-Allow-Credentials: true
+- Access-Control-Allow-Methods: GET, POST, PUT, DELETE, PATCH, OPTIONS
+
+
+--------------------------------------------------------------------------------
+7.3 COMMON ERRORS & PROVEN SOLUTIONS
+--------------------------------------------------------------------------------
+
+1. Problem: 401 Unauthorized on Preflight `OPTIONS` Requests
+   Cause: Spring Cloud Gateway JWT filter intercepting HTTP `OPTIONS` requests before CORS filter.
+   Solution: Add `if (request.getMethod() == HttpMethod.OPTIONS) return chain.filter(exchange);`
+   at the start of `JwtAuthenticationFilter.java`.
+
+2. Problem: Duplicate `Access-Control-Allow-Origin` Header
+   Cause: Defining CORS in both `application.properties` (`spring.cloud.gateway.globalcors`)
+   and via a Java `@Bean` `CorsWebFilter`.
+   Solution: Remove globalcors from `application.properties` and keep a single programmatic
+   `CorsWebFilter` with `@Order(Ordered.HIGHEST_PRECEDENCE)`.
+
+3. Problem: Inter-Service 403 Forbidden (OpenFeign)
+   Cause: Microservice Spring Security rejecting internal Feign requests that lack a user token.
+   Solution: Permit internal inter-service endpoints in `SecurityConfig.java`:
+   `.requestMatchers(HttpMethod.GET, "/rooms/{id}").permitAll()`
+   `.requestMatchers(HttpMethod.GET, "/bookings/booked-room-ids").permitAll()`
+
+4. Problem: Cancelled Bookings Still Blocking Rooms
+   Cause: JPQL query matching all bookings regardless of status.
+   Solution: Enforce `UPPER(b.status) = 'CONFIRMED'` in the repository query so cancelled
+   reservations do not count towards active date collisions.
+
+5. Problem: JVM Out of Memory on Local Machine Running 5 Services
+   Cause: Default JVM allocating 1GB+ heap per service.
+   Solution: Add lean JVM memory flags during startup:
+   `java -Xms32m -Xmx160m -Xss256k -XX:+UseSerialGC -jar <service>.jar`
+
+================================================================================
+ END OF STARLIGHT STAYS & RESORTS IMPLEMENTATION SPECIFICATION
+================================================================================
