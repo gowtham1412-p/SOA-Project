@@ -12,4 +12,6 @@ public interface RoomRepository extends JpaRepository<Room, Long> {
     List<Room> findByAvailabilityStatusIgnoreCase(String availabilityStatus);
 
     List<Room> findByRoomTypeContainingIgnoreCase(String roomType);
+
+    List<Room> findByLocationContainingIgnoreCase(String location);
 }

@@ -6,8 +6,26 @@ frontend/node_modules/
 frontend/dist/
 
 # Runtime logs
-logs/*.log
+logs/
+*.log
 
 # IDE and local environment files
 .idea/
 *.iml
+.vscode/
+
+# Environment files and credentials
+.env
+.env.local
+*.env
+
+# Terraform state and local directories
+terraform/.terraform/
+terraform/.terraform.lock.hcl
+terraform/*.tfstate
+terraform/*.tfstate.*
+terraform/terraform.tfvars
+
+# OS generated files
+Thumbs.db
+.DS_Store

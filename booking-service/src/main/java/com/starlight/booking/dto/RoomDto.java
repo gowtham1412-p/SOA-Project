@@ -5,6 +5,7 @@ public class RoomDto {
     private Long roomId;
     private String roomType;
     private Double price;
+    private String location;
     private String availabilityStatus;
 
     public RoomDto() {
@@ -14,6 +15,14 @@ public class RoomDto {
         this.roomId = roomId;
         this.roomType = roomType;
         this.price = price;
+        this.availabilityStatus = availabilityStatus;
+    }
+
+    public RoomDto(Long roomId, String roomType, Double price, String location, String availabilityStatus) {
+        this.roomId = roomId;
+        this.roomType = roomType;
+        this.price = price;
+        this.location = location;
         this.availabilityStatus = availabilityStatus;
     }
 
@@ -49,12 +58,21 @@ public class RoomDto {
         this.availabilityStatus = availabilityStatus;
     }
 
+    public String getLocation() {
+        return location;
+    }
+
+    public void setLocation(String location) {
+        this.location = location;
+    }
+
     @Override
     public String toString() {
         return "RoomDto{" +
                 "roomId=" + roomId +
                 ", roomType='" + roomType + '\'' +
                 ", price=" + price +
+                ", location='" + location + '\'' +
                 ", availabilityStatus='" + availabilityStatus + '\'' +
                 '}';
     }

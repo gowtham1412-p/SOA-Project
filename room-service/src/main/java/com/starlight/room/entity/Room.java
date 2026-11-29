@@ -31,6 +31,9 @@ public class Room {
     @Column(name = "availability_status", nullable = false)
     private String availabilityStatus = "AVAILABLE";
 
+    @Column(name = "location")
+    private String location = "Starlight Main Property";
+
     public Room() {
     }
 
@@ -40,11 +43,30 @@ public class Room {
         this.price = price;
         this.availabilityStatus = (availabilityStatus != null && !availabilityStatus.isBlank())
                 ? availabilityStatus : "AVAILABLE";
+        this.location = "Starlight Main Property";
     }
 
     public Room(String roomType, Double price, String availabilityStatus) {
         this.roomType = roomType;
         this.price = price;
+        this.availabilityStatus = (availabilityStatus != null && !availabilityStatus.isBlank())
+                ? availabilityStatus : "AVAILABLE";
+        this.location = "Starlight Main Property";
+    }
+
+    public Room(Long roomId, String roomType, Double price, String location, String availabilityStatus) {
+        this.roomId = roomId;
+        this.roomType = roomType;
+        this.price = price;
+        this.location = (location != null && !location.isBlank()) ? location : "Starlight Main Property";
+        this.availabilityStatus = (availabilityStatus != null && !availabilityStatus.isBlank())
+                ? availabilityStatus : "AVAILABLE";
+    }
+
+    public Room(String roomType, Double price, String location, String availabilityStatus) {
+        this.roomType = roomType;
+        this.price = price;
+        this.location = (location != null && !location.isBlank()) ? location : "Starlight Main Property";
         this.availabilityStatus = (availabilityStatus != null && !availabilityStatus.isBlank())
                 ? availabilityStatus : "AVAILABLE";
     }
@@ -82,12 +104,21 @@ public class Room {
                 ? availabilityStatus : "AVAILABLE";
     }
 
+    public String getLocation() {
+        return location != null && !location.isBlank() ? location : "Starlight Main Property";
+    }
+
+    public void setLocation(String location) {
+        this.location = (location != null && !location.isBlank()) ? location : "Starlight Main Property";
+    }
+
     @Override
     public String toString() {
         return "Room{" +
                 "roomId=" + roomId +
                 ", roomType='" + roomType + '\'' +
                 ", price=" + price +
+                ", location='" + location + '\'' +
                 ", availabilityStatus='" + availabilityStatus + '\'' +
                 '}';
     }

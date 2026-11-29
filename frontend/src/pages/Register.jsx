@@ -11,7 +11,7 @@ const Register = () => {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [role, setRole] = useState('USER');
+  
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
@@ -27,7 +27,7 @@ const Register = () => {
     }
 
     setLoading(true);
-    const result = await register(name, email, password, role);
+    const result = await register(name, email, password);
     setLoading(false);
 
     if (result.success) {
@@ -62,7 +62,7 @@ const Register = () => {
         </div>
 
         {/* Register Card */}
-        <div className="bg-white/95 rounded-3xl p-8 shadow-2xl backdrop-blur-xl border border-white/20">
+        <div className="glass-card rounded-3xl p-8 shadow-[0_25px_60px_rgba(0,0,0,0.4)] border border-amber-400/30">
           <AlertMessage type="error" message={errorMsg} onClose={() => setErrorMsg('')} />
           <AlertMessage type="success" message={successMsg} />
 
@@ -127,44 +127,20 @@ const Register = () => {
               </div>
             </div>
 
-            {/* Account Role Selector */}
-            <div>
-              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                Account Type
-              </label>
-              <div className="grid grid-cols-2 gap-3">
-                <button
-                  type="button"
-                  onClick={() => setRole('USER')}
-                  className={`py-2.5 px-3 rounded-xl border text-xs font-bold transition flex items-center justify-center gap-1.5 ${
-                    role === 'USER'
-                      ? 'border-amber-500 bg-amber-50 text-amber-900 shadow-sm'
-                      : 'border-slate-200 text-slate-600 hover:bg-slate-50'
-                  }`}
-                >
-                  <User className="w-3.5 h-3.5" />
-                  <span>Resort Guest</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setRole('ADMIN')}
-                  className={`py-2.5 px-3 rounded-xl border text-xs font-bold transition flex items-center justify-center gap-1.5 ${
-                    role === 'ADMIN'
-                      ? 'border-amber-500 bg-amber-50 text-amber-900 shadow-sm'
-                      : 'border-slate-200 text-slate-600 hover:bg-slate-50'
-                  }`}
-                >
-                  <Shield className="w-3.5 h-3.5" />
-                  <span>Hotel Admin</span>
-                </button>
-              </div>
-            </div>
+            <div className="rounded-xl bg-amber-50 border border-amber-200 p-3">
+  <p className="text-xs font-bold text-amber-800">
+    Register as a Resort Guest
+  </p>
+  <p className="text-xs text-slate-600 mt-1">
+    Create your account to explore rooms and book your stays.
+  </p>
+</div>
 
             {/* Submit Button */}
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-3.5 px-4 rounded-xl text-slate-950 font-bold text-sm bg-gradient-to-r from-amber-400 to-amber-300 hover:from-amber-300 hover:to-amber-200 transition-all duration-200 shadow-md shadow-amber-400/25 flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer mt-2"
+              className="w-full py-3.5 px-4 rounded-xl text-slate-950 font-bold text-sm btn-gold-luxury flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer shadow-lg mt-2"
             >
               {loading ? (
                 <div className="w-5 h-5 border-2 border-slate-900 border-t-transparent rounded-full animate-spin" />

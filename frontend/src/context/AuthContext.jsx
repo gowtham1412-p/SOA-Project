@@ -63,9 +63,9 @@ export const AuthProvider = ({ children }) => {
   /**
    * Register a new user (role: 'USER' or 'ADMIN')
    */
-  const register = async (name, email, password, role = 'USER') => {
+  const register = async (name, email, password) => {
     try {
-      const data = await authApi.register({ name, email, password, role });
+      const data = await authApi.register({ name, email, password });
       return { success: true, data };
     } catch (error) {
       console.error('Registration error:', error);

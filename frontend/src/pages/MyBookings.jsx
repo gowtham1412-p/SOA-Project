@@ -107,7 +107,7 @@ const MyBookings = () => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 py-12">
+    <div className="min-h-screen bg-ivory py-12">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
@@ -125,7 +125,7 @@ const MyBookings = () => {
 
           <Link
             to="/rooms"
-            className="self-start sm:self-auto px-4 py-2.5 rounded-xl text-slate-950 font-bold text-xs bg-amber-400 hover:bg-amber-300 transition shadow-sm flex items-center gap-1.5"
+            className="self-start sm:self-auto px-4 py-2.5 rounded-xl text-slate-950 font-bold text-xs btn-gold-luxury transition shadow-sm flex items-center gap-1.5"
           >
             <Compass className="w-4 h-4" />
             <span>Book Another Room</span>
@@ -175,7 +175,7 @@ const MyBookings = () => {
               return (
                 <div
                   key={booking.bookingId}
-                  className="bg-white rounded-3xl border border-slate-200 shadow-sm hover:shadow-md transition overflow-hidden p-6 sm:p-8 flex flex-col md:flex-row items-center gap-6"
+                  className="bg-white rounded-3xl border border-slate-200/90 luxury-card p-6 sm:p-8 flex flex-col md:flex-row items-center gap-6 shadow-sm hover:shadow-xl transition-all duration-300"
                 >
                   {/* Image */}
                   <div className="w-full md:w-56 h-44 rounded-2xl overflow-hidden shrink-0 bg-slate-100 relative">

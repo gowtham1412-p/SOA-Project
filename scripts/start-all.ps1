@@ -8,11 +8,13 @@ if (-not (Test-Path $logsDir)) {
 }
 
 $services = @(
-    @{ Name = "eureka-server";  Port = 8761; Jar = "eureka-server\target\eureka-server-1.0.0.jar" },
-    @{ Name = "user-service";    Port = 8083; Jar = "user-service\target\user-service-1.0.0.jar" },
-    @{ Name = "room-service";    Port = 8081; Jar = "room-service\target\room-service-1.0.0.jar" },
-    @{ Name = "booking-service"; Port = 8082; Jar = "booking-service\target\booking-service-1.0.0.jar" },
-    @{ Name = "api-gateway";     Port = 8080; Jar = "api-gateway\target\api-gateway-1.0.0.jar" }
+    @{ Name = "eureka-server";    Port = 8761; Jar = "eureka-server\target\eureka-server-1.0.0.jar"; WorkDir = "eureka-server"; ExtraArgs = @() },
+    @{ Name = "user-service";     Port = 8083; Jar = "user-service\target\user-service-1.0.0.jar"; WorkDir = "user-service"; ExtraArgs = @() },
+    @{ Name = "room-service-1";   Port = 8081; Jar = "room-service\target\room-service-1.0.0.jar"; WorkDir = "room-service"; ExtraArgs = @() },
+    @{ Name = "room-service-2";   Port = 8084; Jar = "room-service\target\room-service-1.0.0.jar"; WorkDir = "room-service"; ExtraArgs = @("--server.port=8084") },
+    @{ Name = "booking-service-1";Port = 8082; Jar = "booking-service\target\booking-service-1.0.0.jar"; WorkDir = "booking-service"; ExtraArgs = @() },
+    @{ Name = "booking-service-2";Port = 8085; Jar = "booking-service\target\booking-service-1.0.0.jar"; WorkDir = "booking-service"; ExtraArgs = @("--server.port=8085") },
+    @{ Name = "api-gateway";      Port = 8080; Jar = "api-gateway\target\api-gateway-1.0.0.jar"; WorkDir = "api-gateway"; ExtraArgs = @() }
 )
 
 Write-Host "==========================================================" -ForegroundColor Cyan
@@ -41,9 +43,12 @@ foreach ($svc in $services) {
 
     Write-Host "[$name] Starting on port $port (Lean JVM: -Xms32m -Xmx160m -Xss256k -XX:+UseSerialGC)..." -ForegroundColor Yellow
     $jvmArgs = @("-Xms32m", "-Xmx160m", "-Xss256k", "-XX:ReservedCodeCacheSize=32m", "-XX:MaxMetaspaceSize=96m", "-XX:+UseSerialGC", "-jar", "$jarPath")
+    if ($svc.ExtraArgs) {
+        $jvmArgs += $svc.ExtraArgs
+    }
     $p = Start-Process -FilePath "java" `
         -ArgumentList $jvmArgs `
-        -WorkingDirectory (Join-Path $rootDir $name) `
+        -WorkingDirectory (Join-Path $rootDir $svc.WorkDir) `
         -RedirectStandardOutput $outLog `
         -RedirectStandardError $errLog `
         -PassThru
@@ -90,5 +95,5 @@ foreach ($svc in $services) {
 
 Write-Host "==========================================================" -ForegroundColor Cyan
 Write-Host "Microservices Startup Complete. Current Port Status:" -ForegroundColor Cyan
-Get-NetTCPConnection -LocalPort 8761, 8080, 8081, 8082, 8083 -State Listen -ErrorAction SilentlyContinue |
+Get-NetTCPConnection -LocalPort 8761, 8080, 8081, 8082, 8083, 8084, 8085 -State Listen -ErrorAction SilentlyContinue |
     Select-Object LocalPort, State, OwningProcess | Format-Table -AutoSize

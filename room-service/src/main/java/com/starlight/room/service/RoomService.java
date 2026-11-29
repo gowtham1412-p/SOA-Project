@@ -15,6 +15,14 @@ public interface RoomService {
 
     List<Room> getAvailableRooms(LocalDate checkIn, LocalDate checkOut);
 
+    List<Room> searchRooms(
+            String roomType,
+            Double minPrice,
+            Double maxPrice,
+            String location,
+            LocalDate checkIn,
+            LocalDate checkOut);
+
     Room updateRoom(Long roomId, Room roomDetails);
 
     void deleteRoom(Long roomId);

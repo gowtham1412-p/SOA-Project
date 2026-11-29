@@ -1,0 +1,233 @@
+[1mdiff --git a/REVIEWER_DEMO_GUIDE_AND_CHANGES.txt b/REVIEWER_DEMO_GUIDE_AND_CHANGES.txt[m
+[1mnew file mode 100644[m
+[1mindex 0000000..c57edb8[m
+[1m--- /dev/null[m
+[1m+++ b/REVIEWER_DEMO_GUIDE_AND_CHANGES.txt[m
+[36m@@ -0,0 +1,306 @@[m
+[32m+[m[32m================================================================================[m
+[32m+[m[32m STARLIGHT STAYS & RESORTS - REVIEWER DEMO GUIDE & SUMMARY OF CHANGES[m
+[32m+[m[32m Project: "One Account, Every Property: Real-Time Hotel Booking with Microservices"[m
+[32m+[m[32m================================================================================[m
+[32m+[m
+[32m+[m[32mThis document provides a concise, plain-English summary of all features[m[41m [m
+[32m+[m[32mimplemented, files changed, and an exact step-by-step walkthrough showing[m[41m [m
+[32m+[m[32mWHERE and HOW to demonstrate each feature to your project reviewer.[m
+[32m+[m
+[32m+[m[32m================================================================================[m
+[32m+[m[32mTABLE OF CONTENTS[m
+[32m+[m[32m================================================================================[m
+[32m+[m[32m1. EXECUTIVE SUMMARY OF CHANGES (WHAT WAS IMPLEMENTED)[m
+[32m+[m[32m2. SERVICE PORTS & ARCHITECTURE MAP[m
+[32m+[m[32m3. HOW TO START ALL SERVICES (EXACT COMMANDS)[m
+[32m+[m[32m4. WHERE AND HOW TO SHOW EACH FEATURE TO THE REVIEWER[m
+[32m+[m[32m   - DEMO 1: Admin Portal & Dashboard Management[m
+[32m+[m[32m   - DEMO 2: Role-Based Access Control (RBAC) & Registration Security[m
+[32m+[m[32m   - DEMO 3: Room Search & Date-Based Availability Filtering[m
+[32m+[m[32m   - DEMO 4: Date-Wise, Room-Wise & Location-Wise Admin Reports[m
+[32m+[m[32m   - DEMO 5: Client-Side Load Balancing & Failover (Round-Robin)[m
+[32m+[m[32m   - DEMO 6: Gateway-Level CORS Configuration[m
+[32m+[m[32m5. DETAILED LIST OF MODIFIED & CREATED FILES[m
+[32m+[m[32m6. SAMPLE EXPLANATIONS FOR COMMON REVIEWER QUESTIONS (VIVA SCRIPT)[m
+[32m+[m
+[32m+[m[32m================================================================================[m
+[32m+[m[32m1. EXECUTIVE SUMMARY OF CHANGES (WHAT WAS IMPLEMENTED)[m
+[32m+[m[32m================================================================================[m
+[32m+[m
+[32m+[m[32mAll enhancements were added to your existing microservices without deleting,[m[41m [m
+[32m+[m[32mrecreating, or disrupting existing databases, ports, or features:[m
+[32m+[m
+[32m+[m[32m1. ADMIN PORTAL (React Frontend):[m
+[32m+[m[32m   - Created a comprehensive Admin Dashboard at `/admin`.[m
+[32m+[m[32m   - Real-time KPI summary cards (Total Rooms, Available Rooms, Total Bookings, Confirmed, Cancelled).[m
+[32m+[m[32m   - Room Management tab: Add new rooms with image URL, edit existing rooms, and delete rooms with safety checks.[m
+[32m+[m[32m   - All Bookings tab: Full table displaying booking ID, guest name, guest email, room ID, check-in/out dates, and status badges.[m
+[32m+[m
+[32m+[m[32m2. ROLE-BASED ACCESS CONTROL (RBAC):[m
+[32m+[m[32m   - Strict separation between ROLE_USER and ROLE_ADMIN.[m
+[32m+[m[32m   - Public registration strictly assigns ROLE_USER; users cannot elevate themselves to ADMIN during registration.[m
+[32m+[m[32m   - Admin-only backend endpoints (POST/PUT/DELETE /rooms/** and admin reports) enforce ADMIN role via JWT tokens and Gateway headers.[m
+[32m+[m[32m   - Unauthorized (401) and Forbidden (403) responses are handled cleanly in both backend and frontend.[m
+[32m+[m
+[32m+[m[32m3. CORS CONFIGURATION:[m
+[32m+[m[32m   - Configured cleanly at the Spring Cloud API Gateway (Port 8080) for origin http://localhost:5173.[m
+[32m+[m[32m   - Allows required HTTP methods (GET, POST, PUT, DELETE, OPTIONS) and headers (Authorization, Content-Type, etc.).[m
+[32m+[m[32m   - Removed redundant service-level CORS to prevent duplicate/conflicting header errors in browsers.[m
+[32m+[m
+[32m+[m[32m4. DYNAMIC ROOM SEARCH & FILTERING:[m
+[32m+[m[32m   - Search rooms by Room Type (Deluxe, Suite, Standard), Location/Property, and Min/Max Price.[m
+[32m+[m[32m   - Date-Based Availability: Users pick check-in and check-out dates.[m
+[32m+[m[32m   - The system checks booking reservations and only displays rooms with NO overlapping confirmed bookings.[m
+[32m+[m[32m   - Input validation prevents invalid dates (check-out must be after check-in, dates cannot be in the past).[m
+[32m+[m
+[32m+[m[32m5. ADVANCED ADMIN REPORTS (Date, Room, and Location Analytics):[m
+[32m+[m[32m   - Date-wise Report: Filter bookings by exact check-in date or date ranges.[m
+[32m+[m[32m   - Room-wise Report: Select any room to see its full booking history, separating confirmed and cancelled bookings.[m
+[32m+[m[32m   - Location-wise Availability: Select a location to see total rooms, available rooms, and booked rooms for given dates.[m
+[32m+[m[32m   - Location-wise Bookings: View bookings grouped property-by-property with guest details.[m
+[32m+[m[32m   - Clean inter-service communication using OpenFeign with fallback handling.[m
+[32m+[m
+[32m+[m[32m6. CLIENT-SIDE LOAD BALANCING:[m
+[32m+[m[32m   - Configured Spring Cloud LoadBalancer across API Gateway, Room Service, and Booking Service.[m
+[32m+[m[32m   - Gateway routes use Eureka service discovery (`lb://ROOM-SERVICE`).[m
+[32m+[m[32m   - Supports running two instances of Room Service simultaneously on different ports (8081 and 8084).[m
+[32m+[m[32m   - Both register with Eureka under the same application name `ROOM-SERVICE` with unique instance IDs.[m
+[32m+[m[32m   - Added response headers (`X-Served-By`, `X-Instance-Port`) to visibly prove requests alternate between instances in Round-Robin fashion.[m
+[32m+[m
+[32m+[m[32m================================================================================[m
+[32m+[m[32m2. SERVICE PORTS & ARCHITECTURE MAP[m
+[32m+[m[32m================================================================================[m
+[32m+[m
+[32m+[m[32mService Name       Port        Technology          Role / URL[m
+[32m+[m[32m--------------------------------------------------------------------------------[m
+[32m+[m[32mEureka Server      8761        Spring Cloud Netflix http://localhost:8761 (Dashboard)[m
+[32m+[m[32mAPI Gateway        8080        Spring Cloud Gateway http://localhost:8080 (Entry Point)[m
+[32m+[m[32mRoom Service (1)   8081        Spring Boot 3 / JPA  Instance 1 (Default)[m
+[32m+[m[32mRoom Service (2)   8084        Spring Boot 3 / JPA  Instance 2 (Load Balancing)[m
+[32m+[m[32mBooking Service    8082        Spring Boot 3 / JPA  Reservations & Feign Client[m
+[32m+[m[32mUser Service       8083        Spring Boot 3 / JPA  Auth, JWT & Users[m
+[32m+[m[32mReact Frontend     5173        React 18 + Vite      http://localhost:5173[m
+[32m+[m[32mPostgreSQL         5433        RDBMS                starlight_user_db, starlight_room_db,[m
+[32m+[m[32m                                                   starlight_booking_db[m
+[32m+[m[32m--------------------------------------------------------------------------------[m
+[32m+[m
+[32m+[m[32m================================================================================[m
+[32m+[m[32m3. HOW TO START ALL SERVICES (EXACT COMMANDS)[m
+[32m+[m[32m================================================================================[m
+[32m+[m
+[32m+[m[32mRun each command in a separate PowerShell terminal from the project root:[m
+[32m+[m[32mc:\Users\GOWTHAM PADI\Downloads\SOA-Project-main (2)\SOA-Project-main[m
+[32m+[m
+[32m+[m[32mTERMINAL 1: Eureka Server (Registry)[m
+[32m+[m[32mcd eureka-server[m
+[32m+[m[32m..\mvnw.cmd spring-boot:run[m
+[32m+[m
+[32m+[m[32mTERMINAL 2: API Gateway (Port 8080)[m
+[32m+[m[32mcd api-gateway[m
+[32m+[m[32m..\mvnw.cmd spring-boot:run[m
+[32m+[m
+[32m+[m[32mTERMINAL 3: User Service (Port 8083)[m
+[32m+[m[32mcd user-service[m
+[32m+[m[32m..\mvnw.cmd spring-boot:run[m
+[32m+[m
+[32m+[m[32mTERMINAL 4: Booking Service (Port 8082)[m
+[32m+[m[32mcd booking-service[m
+[32m+[m[32m..\mvnw.cmd spring-boot:run[m
+[32m+[m
+[32m+[m[32mTERMINAL 5: Room Service - Instance 1 (Port 8081)[m
+[32m+[m[32mcd room-service[m
+[32m+[m[32m..\mvnw.cmd spring-boot:run[m
+[32m+[m
+[32m+[m[32mTERMINAL 6: Room Service - Instance 2 (Port 8084 - for Load Balancing Demo)[m
+[32m+[m[32mcd room-service[m
+[32m+[m[32m..\mvnw.cmd spring-boot:run -Dspring-boot.run.arguments="--server.port=8084"[m
+[32m+[m
+[32m+[m[32mTERMINAL 7: React Frontend (Port 5173)[m
+[32m+[m[32mcd frontend[m
+[32m+[m[32mnpm run dev[m
+[32m+[m
+[32m+[m[32m================================================================================[m
+[32m+[m[32m4. WHERE AND HOW TO SHOW EACH FEATURE TO THE REVIEWER[m
+[32m+[m[32m================================================================================[m
+[32m+[m
+[32m+[m[32m--------------------------------------------------------------------------------[m
+[32m+[m[32mDEMO 1: ADMIN PORTAL & DASHBOARD MANAGEMENT[m
+[32m+[m[32m--------------------------------------------------------------------------------[m
+[32m+[m[32mWhere to show:[m
+[32m+[m[32m- Browser: Open http://localhost:5173/login[m
+[32m+[m[32m- Log in as Admin:[m
+[32m+[m[32m    Email: admin@starlight.com[m
+[32m+[m[32m    Password: admin (or your configured admin credentials)[m
+[32m+[m[32m- Navigate to: http://localhost:5173/admin (or click "Admin Dashboard" in navbar)[m
+[32m+[m
+[32m+[m[32mWhat to show the reviewer:[m
+[32m+[m[32m1. Overview Cards: Show the live summary cards (Total Rooms, Available, Bookings).[m
+[32m+[m[32m2. "Room Management" Tab:[m
+[32m+[m[32m   - Click "+ Add Room" button. Fill in Room Type (e.g., "Executive Suite"), Price (350), Location ("Sunset Beach"), and Image URL. Click Save. Show it appears immediately in the table.[m
+[32m+[m[32m   - Click "Edit" on a room, change its price or type, and save.[m
+[32m+[m[32m   - Click "Delete" on a room to demonstrate room deletion.[m
+[32m+[m[32m3. "All Bookings" Tab:[m
+[32m+[m[32m   - Show the full table of guest reservations with guest names, room details, dates, and status badges (CONFIRMED / CANCELLED).[m
+[32m+[m
+[32m+[m[32m--------------------------------------------------------------------------------[m
+[32m+[m[32mDEMO 2: ROLE-BASED ACCESS CONTROL (RBAC) & REGISTRATION SECURITY[m
+[32m+[m[32m--------------------------------------------------------------------------------[m
+[32m+[m[32mWhere to show:[m
+[32m+[m[32m- Frontend Registration: http://localhost:5173/register[m
+[32m+[m[32m- Normal User Login vs Admin Page:[m
+[32m+[m
+[32m+[m[32mWhat to show the reviewer:[m
+[32m+[m[32m1. Secure Registration:[m
+[32m+[m[32m   - Show the registration form. There is NO role selection option.[m
+[32m+[m[32m   - Register a new user (e.g. guest@test.com). Inspect the database or response to prove it is assigned `ROLE_USER` by default.[m
+[32m+[m[32m2. Access Restriction (Frontend):[m
+[32m+[m[32m   - Log in as the normal user (guest@test.com).[m
+[32m+[m[32m   - Point out that the "Admin Dashboard" link is hidden in the navigation bar.[m
+[32m+[m[32m   - Manually type `http://localhost:5173/admin` in the browser URL bar.[m
+[32m+[m[32m   - Show that the frontend redirects or blocks access with "Access Denied: Admin privileges required".[m
+[32m+[m[32m3. Backend Security (Postman or PowerShell):[m
+[32m+[m[32m   - Attempt to call `POST http://localhost:8080/rooms` with a normal USER token.[m
+[32m+[m[32m   - Show that API Gateway / Room Service returns HTTP 403 Forbidden.[m
+[32m+[m
+[32m+[m[32m--------------------------------------------------------------------------------[m
+[32m+[m[32mDEMO 3: ROOM SEARCH & DATE-BASED AVAILABILITY FILTERING[m
+[32m+[m[32m--------------------------------------------------------------------------------[m
+[32m+[m[32mWhere to show:[m
+[32m+[m[32m- Browser: http://localhost:5173/rooms (or click "Find Rooms" / "Rooms" in the navbar)[m
+[32m+[m
+[32m+[m[32mWhat to show the reviewer:[m
+[32m+[m[32m1. Search Controls:[m
+[32m+[m[32m   - Point out the search filter bar: Check-in date, Check-out date, Room Type, Location, and Min/Max Price.[m
+[32m+[m[32m2. Date Validation:[m
+[32m+[m[32m   - Try setting Check-out date before Check-in date. Show that the UI warns the user that Check-out must be after Check-in.[m
+[32m+[m[32m3. Live Availability Filtering:[m
+[32m+[m[32m   - Search without dates -> shows all rooms.[m
+[32m+[m[32m   - Pick dates where a room is already booked -> that specific room automatically disappears from search results, ensuring zero double-booking.[m
+[32m+[m[32m   - Filter by Property/Location (e.g. "Sunset Beach") -> shows only rooms in that property.[m
+[32m+[m
+[32m+[m[32m--------------------------------------------------------------------------------[m
+[32m+[m[32mDEMO 4: DATE-WISE, ROOM-WISE & LOCATION-WISE ADMIN REPORTS[m
+[32m+[m[32m--------------------------------------------------------------------------------[m
+[32m+[m[32mWhere to show:[m
+[32m+[m[32m- Browser: http://localhost:5173/admin -> Click the "Reports" Tab[m
+[32m+[m
+[32m+[m[32mWhat to show the reviewer:[m
+[32m+[m[32m1. Date-Wise Booking Report:[m
+[32m+[m[32m   - Select a Date Range (e.g., from tomorrow to next week) and click "Filter".[m
+[32m+[m[32m   - Show that bookings are filtered to only those checking in within that timeframe.[m
+[32m+[m[32m2. Room-Wise Booking Report:[m
+[32m+[m[32m   - Select a specific Room (e.g. Room 101) from the dropdown.[m
+[32m+[m[32m   - Show the table listing every booking for that room, clearly separated into "Confirmed" and "Cancelled" counts.[m
+[32m+[m[32m3. Location-Wise Availability Report:[m
+[32m+[m[32m   - Select a property location (e.g. "Sunset Beach Resort") and choose dates.[m
+[32m+[m[32m   - Show the summary: Total Rooms, Available Rooms, and Currently Booked Rooms.[m
+[32m+[m[32m4. Location-Wise Bookings Report:[m
+[32m+[m[32m   - Show bookings grouped by hotel property so management can see location performance.[m
+[32m+[m
+[32m+[m[32m--------------------------------------------------------------------------------[m
+[32m+[m[32mDEMO 5: CLIENT-SIDE LOAD BALANCING & ZERO-DOWNTIME FAILOVER[m
+[32m+[m[32m--------------------------------------------------------------------------------[m
+[32m+[m[32mWhere to show:[m
+[32m+[m[32m- Eureka Dashboard: http://localhost:8761[m
+[32m+[m[32m- Terminal / PowerShell: Send requests to API Gateway[m
+[32m+[m
+[32m+[m[32mWhat to show the reviewer:[m
+[32m+[m[32m1. Show Eureka Service Registry:[m
+[32m+[m[32m   - Open http://localhost:8761 in your browser.[m
+[32m+[m[32m   - Scroll to "ROOM-SERVICE".[m
+[32m+[m[32m   - Point out that there are TWO instances registered:[m
+[32m+[m[32m     UP (2) - room-service:8081, room-service:8084[m
+[32m+[m[32m   - Explain: Both run with the same application name `room-service`, but have distinct instance IDs (`room-service:8081` and `room-service:8084`).[m
+[32m+[m[32m2. Show Alternating Requests (Round-Robin):[m
+[32m+[m[32m   - In PowerShell, run this command:[m
+[32m+[m[32m     1..4 | ForEach-Object {[m
+[32m+[m[32m       $res = Invoke-WebRequest -Uri "http://localhost:8080/rooms/instance-info" -UseBasicParsing[m
+[32m+[m[32m       [PSCustomObject]@{ Request = $_; ServedBy = $res.Headers['X-Served-By']; Port = $res.Headers['X-Instance-Port'] }[m
+[32m+[m[32m     } | Format-Table -AutoSize[m
+[32m+[m[32m   - Show the terminal output:[m
+[32m+[m[32m     Request 1 -> room-service:8081[m
+[32m+[m[32m     Request 2 -> room-service:8084[m
+[32m+[m[32m     Request 3 -> room-service:8081[m
+[32m+[m[32m     Request 4 -> room-service:8084[m
+[32m+[m[32m   - Point out the custom header `X-Served-By` proving the Spring Cloud LoadBalancer is alternating requests client-side.[m
+[32m+[m[32m3. Show Resilience / Failover:[m
+[32m+[m[32m   - Go to Terminal 6 (Instance 2 on port 8084) and press 

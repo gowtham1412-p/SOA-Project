@@ -1,0 +1,306 @@
+================================================================================
+ STARLIGHT STAYS & RESORTS - REVIEWER DEMO GUIDE & SUMMARY OF CHANGES
+ Project: "One Account, Every Property: Real-Time Hotel Booking with Microservices"
+================================================================================
+
+This document provides a concise, plain-English summary of all features 
+implemented, files changed, and an exact step-by-step walkthrough showing 
+WHERE and HOW to demonstrate each feature to your project reviewer.
+
+================================================================================
+TABLE OF CONTENTS
+================================================================================
+1. EXECUTIVE SUMMARY OF CHANGES (WHAT WAS IMPLEMENTED)
+2. SERVICE PORTS & ARCHITECTURE MAP
+3. HOW TO START ALL SERVICES (EXACT COMMANDS)
+4. WHERE AND HOW TO SHOW EACH FEATURE TO THE REVIEWER
+   - DEMO 1: Admin Portal & Dashboard Management
+   - DEMO 2: Role-Based Access Control (RBAC) & Registration Security
+   - DEMO 3: Room Search & Date-Based Availability Filtering
+   - DEMO 4: Date-Wise, Room-Wise & Location-Wise Admin Reports
+   - DEMO 5: Client-Side Load Balancing & Failover (Round-Robin)
+   - DEMO 6: Gateway-Level CORS Configuration
+5. DETAILED LIST OF MODIFIED & CREATED FILES
+6. SAMPLE EXPLANATIONS FOR COMMON REVIEWER QUESTIONS (VIVA SCRIPT)
+
+================================================================================
+1. EXECUTIVE SUMMARY OF CHANGES (WHAT WAS IMPLEMENTED)
+================================================================================
+
+All enhancements were added to your existing microservices without deleting, 
+recreating, or disrupting existing databases, ports, or features:
+
+1. ADMIN PORTAL (React Frontend):
+   - Created a comprehensive Admin Dashboard at `/admin`.
+   - Real-time KPI summary cards (Total Rooms, Available Rooms, Total Bookings, Confirmed, Cancelled).
+   - Room Management tab: Add new rooms with image URL, edit existing rooms, and delete rooms with safety checks.
+   - All Bookings tab: Full table displaying booking ID, guest name, guest email, room ID, check-in/out dates, and status badges.
+
+2. ROLE-BASED ACCESS CONTROL (RBAC):
+   - Strict separation between ROLE_USER and ROLE_ADMIN.
+   - Public registration strictly assigns ROLE_USER; users cannot elevate themselves to ADMIN during registration.
+   - Admin-only backend endpoints (POST/PUT/DELETE /rooms/** and admin reports) enforce ADMIN role via JWT tokens and Gateway headers.
+   - Unauthorized (401) and Forbidden (403) responses are handled cleanly in both backend and frontend.
+
+3. CORS CONFIGURATION:
+   - Configured cleanly at the Spring Cloud API Gateway (Port 8080) for origin http://localhost:5173.
+   - Allows required HTTP methods (GET, POST, PUT, DELETE, OPTIONS) and headers (Authorization, Content-Type, etc.).
+   - Removed redundant service-level CORS to prevent duplicate/conflicting header errors in browsers.
+
+4. DYNAMIC ROOM SEARCH & FILTERING:
+   - Search rooms by Room Type (Deluxe, Suite, Standard), Location/Property, and Min/Max Price.
+   - Date-Based Availability: Users pick check-in and check-out dates.
+   - The system checks booking reservations and only displays rooms with NO overlapping confirmed bookings.
+   - Input validation prevents invalid dates (check-out must be after check-in, dates cannot be in the past).
+
+5. ADVANCED ADMIN REPORTS (Date, Room, and Location Analytics):
+   - Date-wise Report: Filter bookings by exact check-in date or date ranges.
+   - Room-wise Report: Select any room to see its full booking history, separating confirmed and cancelled bookings.
+   - Location-wise Availability: Select a location to see total rooms, available rooms, and booked rooms for given dates.
+   - Location-wise Bookings: View bookings grouped property-by-property with guest details.
+   - Clean inter-service communication using OpenFeign with fallback handling.
+
+6. CLIENT-SIDE LOAD BALANCING:
+   - Configured Spring Cloud LoadBalancer across API Gateway, Room Service, and Booking Service.
+   - Gateway routes use Eureka service discovery (`lb://ROOM-SERVICE`).
+   - Supports running two instances of Room Service simultaneously on different ports (8081 and 8084).
+   - Both register with Eureka under the same application name `ROOM-SERVICE` with unique instance IDs.
+   - Added response headers (`X-Served-By`, `X-Instance-Port`) to visibly prove requests alternate between instances in Round-Robin fashion.
+
+================================================================================
+2. SERVICE PORTS & ARCHITECTURE MAP
+================================================================================
+
+Service Name       Port        Technology          Role / URL
+--------------------------------------------------------------------------------
+Eureka Server      8761        Spring Cloud Netflix http://localhost:8761 (Dashboard)
+API Gateway        8080        Spring Cloud Gateway http://localhost:8080 (Entry Point)
+Room Service (1)   8081        Spring Boot 3 / JPA  Instance 1 (Default)
+Room Service (2)   8084        Spring Boot 3 / JPA  Instance 2 (Load Balancing)
+Booking Service    8082        Spring Boot 3 / JPA  Reservations & Feign Client
+User Service       8083        Spring Boot 3 / JPA  Auth, JWT & Users
+React Frontend     5173        React 18 + Vite      http://localhost:5173
+PostgreSQL         5433        RDBMS                starlight_user_db, starlight_room_db,
+                                                   starlight_booking_db
+--------------------------------------------------------------------------------
+
+================================================================================
+3. HOW TO START ALL SERVICES (EXACT COMMANDS)
+================================================================================
+
+Run each command in a separate PowerShell terminal from the project root:
+c:\Users\GOWTHAM PADI\Downloads\SOA-Project-main (2)\SOA-Project-main
+
+TERMINAL 1: Eureka Server (Registry)
+cd eureka-server
+..\mvnw.cmd spring-boot:run
+
+TERMINAL 2: API Gateway (Port 8080)
+cd api-gateway
+..\mvnw.cmd spring-boot:run
+
+TERMINAL 3: User Service (Port 8083)
+cd user-service
+..\mvnw.cmd spring-boot:run
+
+TERMINAL 4: Booking Service (Port 8082)
+cd booking-service
+..\mvnw.cmd spring-boot:run
+
+TERMINAL 5: Room Service - Instance 1 (Port 8081)
+cd room-service
+..\mvnw.cmd spring-boot:run
+
+TERMINAL 6: Room Service - Instance 2 (Port 8084 - for Load Balancing Demo)
+cd room-service
+..\mvnw.cmd spring-boot:run -Dspring-boot.run.arguments="--server.port=8084"
+
+TERMINAL 7: React Frontend (Port 5173)
+cd frontend
+npm run dev
+
+================================================================================
+4. WHERE AND HOW TO SHOW EACH FEATURE TO THE REVIEWER
+================================================================================
+
+--------------------------------------------------------------------------------
+DEMO 1: ADMIN PORTAL & DASHBOARD MANAGEMENT
+--------------------------------------------------------------------------------
+Where to show:
+- Browser: Open http://localhost:5173/login
+- Log in as Admin:
+    Email: admin@starlight.com
+    Password: admin (or your configured admin credentials)
+- Navigate to: http://localhost:5173/admin (or click "Admin Dashboard" in navbar)
+
+What to show the reviewer:
+1. Overview Cards: Show the live summary cards (Total Rooms, Available, Bookings).
+2. "Room Management" Tab:
+   - Click "+ Add Room" button. Fill in Room Type (e.g., "Executive Suite"), Price (350), Location ("Sunset Beach"), and Image URL. Click Save. Show it appears immediately in the table.
+   - Click "Edit" on a room, change its price or type, and save.
+   - Click "Delete" on a room to demonstrate room deletion.
+3. "All Bookings" Tab:
+   - Show the full table of guest reservations with guest names, room details, dates, and status badges (CONFIRMED / CANCELLED).
+
+--------------------------------------------------------------------------------
+DEMO 2: ROLE-BASED ACCESS CONTROL (RBAC) & REGISTRATION SECURITY
+--------------------------------------------------------------------------------
+Where to show:
+- Frontend Registration: http://localhost:5173/register
+- Normal User Login vs Admin Page:
+
+What to show the reviewer:
+1. Secure Registration:
+   - Show the registration form. There is NO role selection option.
+   - Register a new user (e.g. guest@test.com). Inspect the database or response to prove it is assigned `ROLE_USER` by default.
+2. Access Restriction (Frontend):
+   - Log in as the normal user (guest@test.com).
+   - Point out that the "Admin Dashboard" link is hidden in the navigation bar.
+   - Manually type `http://localhost:5173/admin` in the browser URL bar.
+   - Show that the frontend redirects or blocks access with "Access Denied: Admin privileges required".
+3. Backend Security (Postman or PowerShell):
+   - Attempt to call `POST http://localhost:8080/rooms` with a normal USER token.
+   - Show that API Gateway / Room Service returns HTTP 403 Forbidden.
+
+--------------------------------------------------------------------------------
+DEMO 3: ROOM SEARCH & DATE-BASED AVAILABILITY FILTERING
+--------------------------------------------------------------------------------
+Where to show:
+- Browser: http://localhost:5173/rooms (or click "Find Rooms" / "Rooms" in the navbar)
+
+What to show the reviewer:
+1. Search Controls:
+   - Point out the search filter bar: Check-in date, Check-out date, Room Type, Location, and Min/Max Price.
+2. Date Validation:
+   - Try setting Check-out date before Check-in date. Show that the UI warns the user that Check-out must be after Check-in.
+3. Live Availability Filtering:
+   - Search without dates -> shows all rooms.
+   - Pick dates where a room is already booked -> that specific room automatically disappears from search results, ensuring zero double-booking.
+   - Filter by Property/Location (e.g. "Sunset Beach") -> shows only rooms in that property.
+
+--------------------------------------------------------------------------------
+DEMO 4: DATE-WISE, ROOM-WISE & LOCATION-WISE ADMIN REPORTS
+--------------------------------------------------------------------------------
+Where to show:
+- Browser: http://localhost:5173/admin -> Click the "Reports" Tab
+
+What to show the reviewer:
+1. Date-Wise Booking Report:
+   - Select a Date Range (e.g., from tomorrow to next week) and click "Filter".
+   - Show that bookings are filtered to only those checking in within that timeframe.
+2. Room-Wise Booking Report:
+   - Select a specific Room (e.g. Room 101) from the dropdown.
+   - Show the table listing every booking for that room, clearly separated into "Confirmed" and "Cancelled" counts.
+3. Location-Wise Availability Report:
+   - Select a property location (e.g. "Sunset Beach Resort") and choose dates.
+   - Show the summary: Total Rooms, Available Rooms, and Currently Booked Rooms.
+4. Location-Wise Bookings Report:
+   - Show bookings grouped by hotel property so management can see location performance.
+
+--------------------------------------------------------------------------------
+DEMO 5: CLIENT-SIDE LOAD BALANCING & ZERO-DOWNTIME FAILOVER
+--------------------------------------------------------------------------------
+Where to show:
+- Eureka Dashboard: http://localhost:8761
+- Terminal / PowerShell: Send requests to API Gateway
+
+What to show the reviewer:
+1. Show Eureka Service Registry:
+   - Open http://localhost:8761 in your browser.
+   - Scroll to "ROOM-SERVICE".
+   - Point out that there are TWO instances registered:
+     UP (2) - room-service:8081, room-service:8084
+   - Explain: Both run with the same application name `room-service`, but have distinct instance IDs (`room-service:8081` and `room-service:8084`).
+2. Show Alternating Requests (Round-Robin):
+   - In PowerShell, run this command:
+     1..4 | ForEach-Object {
+       $res = Invoke-WebRequest -Uri "http://localhost:8080/rooms/instance-info" -UseBasicParsing
+       [PSCustomObject]@{ Request = $_; ServedBy = $res.Headers['X-Served-By']; Port = $res.Headers['X-Instance-Port'] }
+     } | Format-Table -AutoSize
+   - Show the terminal output:
+     Request 1 -> room-service:8081
+     Request 2 -> room-service:8084
+     Request 3 -> room-service:8081
+     Request 4 -> room-service:8084
+   - Point out the custom header `X-Served-By` proving the Spring Cloud LoadBalancer is alternating requests client-side.
+3. Show Resilience / Failover:
+   - Go to Terminal 6 (Instance 2 on port 8084) and press Ctrl+C to stop it.
+   - Re-run the request command in PowerShell.
+   - Show that API Gateway automatically routes 100% of requests to Instance 1 (port 8081) with zero errors.
+
+--------------------------------------------------------------------------------
+DEMO 6: GATEWAY-LEVEL CORS CONFIGURATION
+--------------------------------------------------------------------------------
+Where to show:
+- Browser Developer Tools: Press F12 -> Network tab
+- Click any action in the React app (fetch rooms, login, filter)
+
+What to show the reviewer:
+1. Open the Network tab and select an API request (e.g. `http://localhost:8080/rooms`).
+2. Show Response Headers:
+   - `Access-Control-Allow-Origin: http://localhost:5173`
+   - `Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS`
+   - `Access-Control-Allow-Headers: Authorization, Content-Type, ...`
+3. Point out that there are NO CORS console errors and NO duplicate CORS headers because CORS is centralized exclusively in API Gateway.
+
+================================================================================
+5. DETAILED LIST OF MODIFIED & CREATED FILES
+================================================================================
+
+1. API GATEWAY:
+   - api-gateway/pom.xml: Configured `spring-cloud-starter-loadbalancer`.
+   - api-gateway/src/main/resources/application.properties: Configured dynamic routes `lb://ROOM-SERVICE`, `lb://USER-SERVICE`, `lb://BOOKING-SERVICE`, and CORS.
+   - api-gateway/src/main/java/com/starlight/gateway/filter/JwtAuthenticationFilter.java: Public paths allow GET /rooms/** (including /rooms/instance-info).
+   - api-gateway/src/test/java/com/starlight/gateway/ClientSideLoadBalancerTest.java: Unit test validating RoundRobinLoadBalancer between multiple instances.
+   - api-gateway/src/test/java/com/starlight/gateway/GatewaySecurityAndCorsTest.java: Tests for CORS headers and JWT security.
+
+2. ROOM SERVICE:
+   - room-service/pom.xml: Added `spring-cloud-starter-loadbalancer`.
+   - room-service/src/main/resources/application.properties: Unique Eureka instance ID `eureka.instance.instance-id=${spring.application.name}:${server.port}`.
+   - room-service/src/main/java/com/starlight/room/config/InstanceHeaderFilter.java: Injects `X-Served-By`, `X-Instance-Port`, and `X-Instance-Id` headers.
+   - room-service/src/main/java/com/starlight/room/controller/RoomController.java: Added `/rooms/search` query endpoint, `/rooms/instance-info` endpoint, and ADMIN RBAC checks for POST/PUT/DELETE.
+   - room-service/src/main/java/com/starlight/room/service/RoomService.java & RoomServiceImpl.java: Search filtering by type, price, location, and dates.
+   - room-service/src/test/java/com/starlight/room/RoomRbacAndDeleteTest.java: Verification tests for RBAC, search, and instance-info.
+
+3. BOOKING SERVICE:
+   - booking-service/pom.xml: Added `spring-cloud-starter-loadbalancer` for Feign client.
+   - booking-service/src/main/java/com/starlight/booking/controller/BookingController.java: Added report endpoints:
+     - GET /bookings/reports/by-date
+     - GET /bookings/reports/by-room/{roomId}
+     - GET /bookings/reports/location-availability
+     - GET /bookings/reports/by-location
+   - booking-service/src/main/java/com/starlight/booking/service/BookingService.java & BookingServiceImpl.java: Implementation of report aggregation and date validation.
+   - booking-service/src/test/java/com/starlight/booking/BookingRbacAndDetailsTest.java: Comprehensive report and RBAC unit tests.
+
+4. USER SERVICE:
+   - user-service/src/main/java/com/starlight/user/service/impl/UserServiceImpl.java: Enforced default `ROLE_USER` for registrations.
+
+5. FRONTEND (React SPA):
+   - frontend/src/pages/AdminDashboard.jsx: Complete Admin Portal UI with KPI overview, room management, booking management, and all 4 reporting views.
+   - frontend/src/pages/Rooms.jsx: Interactive search bar with check-in/out dates, price slider, and property filters.
+   - frontend/src/components/Navbar.jsx: Role-based navigation links (Admin Dashboard only visible to ADMIN).
+
+================================================================================
+6. SAMPLE EXPLANATIONS FOR COMMON REVIEWER QUESTIONS (VIVA SCRIPT)
+================================================================================
+
+Q1: "What is the difference between client-side and server-side load balancing?"
+Answer:
+"In server-side load balancing, clients send requests to a centralized load balancer (like NGINX or AWS ALB), which chooses the destination server. This creates an extra network hop and a single point of failure.
+In client-side load balancing (our project), the client (API Gateway or OpenFeign) queries Eureka once to get the list of active service instances, caches them, and directly selects which instance to call using Spring Cloud LoadBalancer (Round-Robin algorithm). No extra hardware or proxy is needed."
+
+Q2: "How does the system prevent double-booking?"
+Answer:
+"When a user searches for rooms or attempts to book, Booking Service checks existing reservations for the selected room where status is 'CONFIRMED'. It evaluates the date interval: an overlap occurs if (RequestedCheckIn < ExistingCheckOut) AND (RequestedCheckOut > ExistingCheckIn). If an overlap exists, the room is excluded from search results or the booking is rejected."
+
+Q3: "How does your Gateway enforce Role-Based Access Control?"
+Answer:
+"When a user logs in, User Service generates a signed JWT containing claims such as `roles: ['ROLE_ADMIN']`. When requests pass through Spring Cloud API Gateway, our `JwtAuthenticationFilter` validates the signature and extracts the role. For protected routes (like adding rooms or viewing reports), the Gateway verifies the user possesses `ROLE_ADMIN`. If not, it rejects the request with HTTP 403 Forbidden before it even reaches the downstream microservice."
+
+Q4: "How do microservices communicate without accessing each other's database?"
+Answer:
+"We strictly follow the Database-per-Service pattern. Booking Service never connects to `starlight_room_db`. Instead, it uses a declarative OpenFeign client (`RoomServiceClient`) registered with Eureka (`@FeignClient(name = "ROOM-SERVICE")`). When Booking Service needs room details, it calls Room Service's REST API over HTTP, load-balanced automatically."
+
+================================================================================
+END OF DOCUMENT
+================================================================================

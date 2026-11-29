@@ -26,12 +26,12 @@ public class DataInitializer implements CommandLineRunner {
             log.info("Seeding initial luxury rooms into starlight_room_db...");
 
             List<Room> initialRooms = List.of(
-                    new Room("Presidential Ocean Suite", 550.0, "AVAILABLE"),
-                    new Room("Deluxe Sunset Room", 280.0, "AVAILABLE"),
-                    new Room("Executive Garden Villa", 420.0, "AVAILABLE"),
-                    new Room("Classic King Room", 195.0, "AVAILABLE"),
-                    new Room("Royal Penthouse Suite", 780.0, "AVAILABLE"),
-                    new Room("Standard Queen Room", 150.0, "AVAILABLE")
+                    new Room("Presidential Ocean Suite", 550.0, "Oceanfront Wing", "AVAILABLE"),
+                    new Room("Deluxe Sunset Room", 280.0, "Sunset Beach Resort", "AVAILABLE"),
+                    new Room("Executive Garden Villa", 420.0, "Garden Villa Estate", "AVAILABLE"),
+                    new Room("Classic King Room", 195.0, "Main Resort Tower", "AVAILABLE"),
+                    new Room("Royal Penthouse Suite", 780.0, "Skyline Palm Tower", "AVAILABLE"),
+                    new Room("Standard Queen Room", 150.0, "Lagoon Bay", "AVAILABLE")
             );
 
             roomRepository.saveAll(initialRooms);

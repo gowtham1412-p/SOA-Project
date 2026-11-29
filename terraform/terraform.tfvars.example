@@ -1,0 +1,18 @@
+# Docker daemon connection for Windows Docker Desktop
+docker_host = "npipe:////./pipe/docker_engine"
+
+# Deployment Environment
+environment = "production"
+
+# Database Credentials
+db_username   = "postgres"
+db_password   = "1412"
+postgres_port = 5433
+
+# Service Ports
+eureka_port   = 8761
+gateway_port  = 8080
+frontend_port = 3000
+
+# Security Configuration
+jwt_secret = "StarlightSecretKeyForJwtTokenValidationMustBeAtLeast256BitsLong2026"

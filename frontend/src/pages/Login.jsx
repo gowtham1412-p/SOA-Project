@@ -15,7 +15,7 @@ const Login = () => {
   const [errorMsg, setErrorMsg] = useState('');
 
   // Destination after login
-  const from = location.state?.from?.pathname || '/rooms';
+  const from = location.state?.from?.pathname;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -26,8 +26,9 @@ const Login = () => {
     setLoading(false);
 
     if (result.success) {
-      // Successful login, navigate to destination
-      navigate(from, { replace: true });
+      const role = result.data?.role?.toUpperCase();
+      const target = from || (role === 'ADMIN' ? '/admin' : '/rooms');
+      navigate(target, { replace: true });
     } else {
       setErrorMsg(result.message);
     }
@@ -68,7 +69,7 @@ const Login = () => {
         </div>
 
         {/* Login Form Container */}
-        <div className="bg-white/95 rounded-3xl p-8 shadow-2xl backdrop-blur-xl border border-white/20">
+        <div className="glass-card rounded-3xl p-8 shadow-[0_25px_60px_rgba(0,0,0,0.4)] border border-amber-400/30">
           <AlertMessage type="error" message={errorMsg} onClose={() => setErrorMsg('')} />
 
           <form onSubmit={handleSubmit} className="space-y-5">
@@ -87,7 +88,7 @@ const Login = () => {
                   onChange={(e) => setEmail(e.target.value)}
                   required
                   placeholder="name@domain.com"
-                  className="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-200 focus:ring-2 focus:ring-amber-500 focus:border-amber-500 text-sm transition font-medium"
+                  className="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-200 focus:ring-2 focus:ring-amber-500 focus:border-amber-500 text-sm transition font-medium bg-slate-50/50 focus:bg-white"
                 />
               </div>
             </div>
@@ -109,7 +110,7 @@ const Login = () => {
                   onChange={(e) => setPassword(e.target.value)}
                   required
                   placeholder="••••••••"
-                  className="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-200 focus:ring-2 focus:ring-amber-500 focus:border-amber-500 text-sm transition font-medium"
+                  className="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-200 focus:ring-2 focus:ring-amber-500 focus:border-amber-500 text-sm transition font-medium bg-slate-50/50 focus:bg-white"
                 />
               </div>
             </div>
@@ -118,7 +119,7 @@ const Login = () => {
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-3.5 px-4 rounded-xl text-slate-950 font-bold text-sm bg-gradient-to-r from-amber-400 to-amber-300 hover:from-amber-300 hover:to-amber-200 transition-all duration-200 shadow-md shadow-amber-400/25 flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
+              className="w-full py-3.5 px-4 rounded-xl text-slate-950 font-bold text-sm btn-gold-luxury flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer shadow-lg"
             >
               {loading ? (
                 <div className="w-5 h-5 border-2 border-slate-900 border-t-transparent rounded-full animate-spin" />

@@ -45,6 +45,7 @@ const RoomDetails = () => {
         setRoom({
           roomId: Number(id),
           roomType: 'Presidential Ocean Suite',
+          location: 'Oceanfront Wing',
           price: 550.0,
           availabilityStatus: 'AVAILABLE',
         });
@@ -155,7 +156,7 @@ const RoomDetails = () => {
                     <span>5.0 (52 Guest Reviews)</span>
                     <span className="text-slate-300">•</span>
                     <span className="text-slate-500 flex items-center gap-1">
-                      <MapPin className="w-3.5 h-3.5" /> Oceanfront Wing
+                      <MapPin className="w-3.5 h-3.5" /> {room.location || 'Oceanfront Wing'}
                     </span>
                   </div>
                   <h1 className="text-3xl sm:text-4xl font-serif font-black text-slate-900">

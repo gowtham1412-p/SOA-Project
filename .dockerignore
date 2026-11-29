@@ -1,0 +1,16 @@
+# Docker ignore file
+**/.git
+**/.gitignore
+**/.env
+**/.idea
+**/*.iml
+**/logs
+**/terraform/.terraform
+**/terraform/*.tfstate*
+**/terraform/terraform.tfvars
+**/node_modules
+**/dist
+target/generated-sources
+target/generated-test-sources
+target/maven-status
+target/test-classes

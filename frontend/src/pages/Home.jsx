@@ -40,18 +40,21 @@ const Home = () => {
           {
             roomId: 101,
             roomType: 'Presidential Ocean Suite',
+            location: 'Oceanfront Wing',
             price: 550.0,
             availabilityStatus: 'AVAILABLE',
           },
           {
             roomId: 102,
             roomType: 'Deluxe Sunset Room',
+            location: 'Sunset Beach Resort',
             price: 280.0,
             availabilityStatus: 'AVAILABLE',
           },
           {
             roomId: 103,
             roomType: 'Executive Garden Villa',
+            location: 'Garden Villa Estate',
             price: 420.0,
             availabilityStatus: 'AVAILABLE',
           },
@@ -66,6 +69,14 @@ const Home = () => {
 
   const handleSearch = (e) => {
     e.preventDefault();
+    if (checkIn && checkIn < todayStr) {
+      alert('Check-in date cannot be in the past.');
+      return;
+    }
+    if (checkIn && checkOut && checkOut <= checkIn) {
+      alert('Check-out date must be strictly after check-in date.');
+      return;
+    }
     const params = new URLSearchParams();
     if (checkIn) params.set('checkIn', checkIn);
     if (checkOut) params.set('checkOut', checkOut);
@@ -164,7 +175,7 @@ const Home = () => {
               <div>
                 <button
                   type="submit"
-                  className="w-full py-3.5 px-6 rounded-xl text-slate-950 font-bold text-sm bg-gradient-to-r from-amber-400 to-amber-300 hover:from-amber-300 hover:to-amber-200 transition-all duration-200 shadow-lg shadow-amber-400/25 flex items-center justify-center gap-2"
+                  className="w-full py-3.5 px-6 rounded-xl text-slate-950 font-bold text-sm btn-gold-luxury flex items-center justify-center gap-2 cursor-pointer shadow-lg"
                 >
                   <Search className="w-4 h-4" />
                   <span>Search Rooms</span>

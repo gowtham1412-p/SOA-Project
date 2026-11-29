@@ -4,13 +4,13 @@ import { Link } from 'react-router-dom';
 
 const Footer = () => {
   return (
-    <footer className="bg-slate-950 text-slate-400 border-t border-slate-900 mt-auto">
+    <footer className="bg-[#050914] text-slate-400 border-t border-amber-500/20 mt-auto">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
         <div className="grid grid-cols-1 md:grid-cols-4 gap-10">
           {/* Brand Col */}
           <div className="space-y-4">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-amber-500 to-amber-300 flex items-center justify-center">
+              <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-amber-500 via-amber-400 to-amber-200 flex items-center justify-center shadow-lg shadow-amber-500/20">
                 <Sparkles className="w-5 h-5 text-slate-950 fill-slate-950" />
               </div>
               <span className="font-serif text-2xl font-bold text-white tracking-wide">
@@ -20,7 +20,7 @@ const Footer = () => {
             <p className="text-sm text-slate-400 leading-relaxed">
               Curating unforgettable moments with world-class hospitality, ocean vistas, and refined architectural elegance.
             </p>
-            <div className="flex items-center gap-2 text-xs text-amber-400 bg-amber-500/10 border border-amber-500/20 px-3 py-1.5 rounded-lg w-fit">
+            <div className="flex items-center gap-2 text-xs text-amber-300 bg-amber-500/10 border border-amber-400/30 px-3 py-1.5 rounded-lg w-fit shadow-sm">
               <Shield className="w-3.5 h-3.5" />
               <span>Spring Cloud Microservices Secured</span>
             </div>

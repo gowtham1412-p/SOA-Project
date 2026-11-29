@@ -10,14 +10,16 @@ import axios from 'axios';
  * Downstream microservices (Room Service, Booking Service, User Service)
  * are NEVER called directly.
  */
-const API_BASE_URL = 'http://localhost:8080';
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL !== undefined 
+  ? import.meta.env.VITE_API_BASE_URL 
+  : 'http://localhost:8080';
 
 const api = axios.create({
   baseURL: API_BASE_URL,
   headers: {
     'Content-Type': 'application/json',
   },
-  timeout: 10000,
+  timeout: 15000,
 });
 
 // Request Interceptor: Attach JWT Bearer token if available in localStorage
@@ -65,12 +67,31 @@ export const authApi = {
     const response = await api.get(`/users/${id}`);
     return response.data;
   },
+  getAllUsers: async () => {
+    const response = await api.get('/users');
+    return response.data;
+  },
 };
 
 // --- Room Inventory API Endpoints (Handled by room-service via Gateway) ---
 export const roomApi = {
   getAllRooms: async () => {
     const response = await api.get('/rooms');
+    return response.data;
+  },
+  searchRooms: async (filters = {}) => {
+    const params = {};
+    if (filters.roomType) params.roomType = filters.roomType;
+    if (filters.minPrice !== undefined && filters.minPrice !== null && filters.minPrice !== '') {
+      params.minPrice = filters.minPrice;
+    }
+    if (filters.maxPrice !== undefined && filters.maxPrice !== null && filters.maxPrice !== '') {
+      params.maxPrice = filters.maxPrice;
+    }
+    if (filters.location) params.location = filters.location;
+    if (filters.checkIn) params.checkIn = filters.checkIn;
+    if (filters.checkOut) params.checkOut = filters.checkOut;
+    const response = await api.get('/rooms/search', { params });
     return response.data;
   },
   getAvailableRooms: async (checkIn, checkOut) => {
@@ -118,6 +139,32 @@ export const bookingApi = {
   },
   cancelBooking: async (id) => {
     const response = await api.delete(`/bookings/${id}`);
+    return response.data;
+  },
+  getDateWiseReport: async (startDate, endDate, checkInDate) => {
+    const params = {};
+    if (startDate) params.startDate = startDate;
+    if (endDate) params.endDate = endDate;
+    if (checkInDate) params.checkInDate = checkInDate;
+    const response = await api.get('/bookings/reports/date-wise', { params });
+    return response.data;
+  },
+  getRoomWiseReport: async (roomId) => {
+    const response = await api.get(`/bookings/reports/room-wise/${roomId}`);
+    return response.data;
+  },
+  getLocationAvailabilityReport: async (location, checkIn, checkOut) => {
+    const params = {};
+    if (location) params.location = location;
+    if (checkIn) params.checkIn = checkIn;
+    if (checkOut) params.checkOut = checkOut;
+    const response = await api.get('/bookings/reports/location-availability', { params });
+    return response.data;
+  },
+  getLocationBookingsReport: async (location) => {
+    const params = {};
+    if (location) params.location = location;
+    const response = await api.get('/bookings/reports/location-bookings', { params });
     return response.data;
   },
 };

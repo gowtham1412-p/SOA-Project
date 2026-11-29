@@ -14,26 +14,26 @@ const Navbar = () => {
   };
 
   const navLinkClasses = ({ isActive }) =>
-    `px-3 py-2 rounded-lg text-sm font-medium transition-all flex items-center gap-1.5 ${
+    `px-3.5 py-2 rounded-xl text-sm font-medium tracking-wide transition-all flex items-center gap-1.5 ${
       isActive
-        ? 'text-amber-400 bg-white/10 font-semibold shadow-sm'
-        : 'text-slate-200 hover:text-white hover:bg-white/5'
+        ? 'text-amber-300 bg-amber-400/15 border border-amber-400/30 font-semibold shadow-[0_0_15px_rgba(212,175,55,0.2)]'
+        : 'text-slate-200 hover:text-amber-300 hover:bg-white/5'
     }`;
 
   return (
-    <header className="sticky top-0 z-50 glass-nav border-b border-white/10 text-white shadow-lg">
+    <header className="sticky top-0 z-50 glass-nav border-b border-amber-400/25 text-white shadow-xl shadow-black/30">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-20">
           {/* Brand Logo */}
           <Link to="/" className="flex items-center gap-3 group">
-            <div className="w-11 h-11 rounded-xl bg-gradient-to-tr from-amber-500 to-amber-300 flex items-center justify-center shadow-lg shadow-amber-500/20 group-hover:scale-105 transition-transform">
+            <div className="w-11 h-11 rounded-xl bg-gradient-to-tr from-amber-500 via-amber-400 to-amber-200 flex items-center justify-center shadow-lg shadow-amber-500/30 group-hover:scale-105 group-hover:rotate-3 transition-all duration-300">
               <Sparkles className="w-6 h-6 text-slate-950 fill-slate-950" />
             </div>
             <div>
-              <span className="font-serif text-2xl font-bold tracking-tight text-white block leading-none">
+              <span className="font-serif text-2xl font-bold tracking-tight text-white block leading-none group-hover:text-amber-300 transition-colors">
                 Starlight
               </span>
-              <span className="text-[10px] font-semibold tracking-[0.25em] text-amber-300 uppercase block mt-1">
+              <span className="text-[10px] font-bold tracking-[0.28em] text-amber-300 uppercase block mt-1">
                 Stays & Resorts
               </span>
             </div>
@@ -119,7 +119,7 @@ const Navbar = () => {
                 </Link>
                 <Link
                   to="/register"
-                  className="px-4 py-2 text-sm font-semibold text-slate-950 bg-gradient-to-r from-amber-400 to-amber-300 hover:from-amber-300 hover:to-amber-200 rounded-xl transition shadow-md shadow-amber-400/20 flex items-center gap-1.5"
+                  className="px-4 py-2 text-sm font-bold text-slate-950 btn-gold-luxury rounded-xl transition flex items-center gap-1.5"
                 >
                   <UserPlus className="w-4 h-4" />
                   <span>Register</span>

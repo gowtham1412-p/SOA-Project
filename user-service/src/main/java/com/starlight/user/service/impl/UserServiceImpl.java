@@ -1,19 +1,21 @@
 package com.starlight.user.service.impl;
 
+import java.util.List;
+
+import org.springframework.stereotype.Service;
+
 import com.starlight.user.dto.LoginRequest;
 import com.starlight.user.dto.LoginResponse;
 import com.starlight.user.dto.RegisterRequest;
 import com.starlight.user.dto.UserResponse;
 import com.starlight.user.entity.User;
+import com.starlight.user.exception.ForbiddenException;
 import com.starlight.user.exception.InvalidCredentialsException;
 import com.starlight.user.exception.ResourceNotFoundException;
 import com.starlight.user.exception.UserAlreadyExistsException;
 import com.starlight.user.repository.UserRepository;
-import com.starlight.user.service.UserService;
 import com.starlight.user.security.JwtTokenProvider;
-import org.springframework.stereotype.Service;
-
-import java.util.List;
+import com.starlight.user.service.UserService;
 
 @Service
 public class UserServiceImpl implements UserService {
@@ -35,14 +37,12 @@ public class UserServiceImpl implements UserService {
             throw new UserAlreadyExistsException("An account with email '" + request.getEmail() + "' already exists");
         }
 
-        // 2. Normalize role (USER or ADMIN)
-        String role = "USER";
-        if (request.getRole() != null && !request.getRole().isBlank()) {
-            String requestedRole = request.getRole().trim().toUpperCase();
-            if (requestedRole.contains("ADMIN")) {
-                role = "ADMIN";
-            }
+        // 2. Public registration always creates a USER account and rejects self-assigned privileged roles
+        if (request.getRole() != null && !request.getRole().isBlank()
+                && !"USER".equalsIgnoreCase(request.getRole().trim())) {
+            throw new ForbiddenException("Self-assignment of role '" + request.getRole() + "' is not allowed during public registration");
         }
+        String role = "USER";
 
         // 3. Build and save entity
         User user = new User();

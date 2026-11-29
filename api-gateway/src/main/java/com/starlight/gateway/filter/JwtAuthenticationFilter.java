@@ -1,8 +1,10 @@
 package com.starlight.gateway.filter;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.starlight.gateway.security.JwtTokenValidator;
+import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
@@ -16,12 +18,12 @@ import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.http.server.reactive.ServerHttpResponse;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ServerWebExchange;
-import reactor.core.publisher.Mono;
 
-import java.time.LocalDateTime;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.starlight.gateway.security.JwtTokenValidator;
+
+import reactor.core.publisher.Mono;
 
 @Component
 public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
@@ -37,7 +39,12 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
             "/users/login",
             "/api/users/register",
             "/api/users/login",
-            "/eureka"
+            "/eureka",
+            "/bookings/instance-info",
+            "/api/bookings/instance-info",
+            "/fallback/room-service",
+            "/fallback/booking-service",
+            "/fallback/user-service"
     );
 
     public JwtAuthenticationFilter(JwtTokenValidator tokenValidator) {
@@ -98,14 +105,19 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
         try {
             Long userId = tokenValidator.getUserIdFromToken(token);
             String email = tokenValidator.getEmailFromToken(token);
-            String role = tokenValidator.getRoleFromToken(token);
+            String role = normalizeRole(tokenValidator.getRoleFromToken(token));
 
-            // Check ADMIN role requirement for room inventory mutation (POST, PUT, DELETE)
-            if (isRoomMutationEndpoint(request)) {
-                if (role == null || !role.equalsIgnoreCase("ADMIN")) {
-                    log.warn("Forbidden request to {}: User {} with role {} does not have ADMIN privileges", path, email, role);
-                    return onError(exchange, "Access denied. Only ADMIN users are authorized to modify room inventory.", HttpStatus.FORBIDDEN);
-                }
+            // Enforce ADMIN role for admin-only endpoints
+            if (isAdminOnlyEndpoint(request) && !"ADMIN".equals(role)) {
+                log.warn("Forbidden request to {}: User {} with role {} does not have ADMIN privileges", path, email, role);
+                return onError(exchange, "Access denied. Only ADMIN users are authorized to access this resource.", HttpStatus.FORBIDDEN);
+            }
+
+            // Enforce owner-or-ADMIN check on user-scoped endpoints (/users/{id}, /bookings/user/{id})
+            Long requestedOwnerId = extractScopedUserId(path);
+            if (requestedOwnerId != null && !"ADMIN".equals(role) && !requestedOwnerId.equals(userId)) {
+                log.warn("Forbidden request to {}: User {} (ID {}) attempted to access user ID {} data", path, email, userId, requestedOwnerId);
+                return onError(exchange, "Access denied. You can only access your own account and booking records.", HttpStatus.FORBIDDEN);
             }
 
             ServerHttpRequest modifiedRequest = exchange.getRequest().mutate()
@@ -123,36 +135,97 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
         }
     }
 
+    private String normalizePath(String path) {
+        if (path == null) {
+            return "";
+        }
+        String normalized = path.endsWith("/") && path.length() > 1 ? path.substring(0, path.length() - 1) : path;
+        if (normalized.startsWith("/api/")) {
+            return normalized.substring(4);
+        }
+        return normalized;
+    }
+
+    private String normalizeRole(String role) {
+        if (role == null) {
+            return "";
+        }
+        String upper = role.trim().toUpperCase();
+        if (upper.startsWith("ROLE_")) {
+            return upper.substring(5);
+        }
+        return upper;
+    }
+
     private boolean isPublicEndpoint(ServerHttpRequest request) {
-        String path = request.getURI().getPath();
+        String rawPath = request.getURI().getPath();
+        String path = normalizePath(rawPath);
         org.springframework.http.HttpMethod method = request.getMethod();
 
-        if (PUBLIC_ENDPOINTS.stream().anyMatch(path::equalsIgnoreCase) ||
-                path.startsWith("/eureka") ||
-                path.contains("/h2-console")) {
+        if (PUBLIC_ENDPOINTS.stream().anyMatch(p -> normalizePath(p).equalsIgnoreCase(path))
+                || rawPath.startsWith("/eureka")
+                || rawPath.contains("/h2-console")
+                || rawPath.startsWith("/v3/api-docs")
+                || rawPath.startsWith("/swagger-ui")) {
             return true;
         }
 
         // Public GET requests for viewing rooms and checking availability
-        if (method == org.springframework.http.HttpMethod.GET) {
-            if (path.startsWith("/rooms") || path.startsWith("/api/rooms")) {
-                return true;
-            }
+        if (method == org.springframework.http.HttpMethod.GET && path.startsWith("/rooms")) {
+            return true;
         }
 
         return false;
     }
 
-    private boolean isRoomMutationEndpoint(ServerHttpRequest request) {
-        String path = request.getURI().getPath();
+    private boolean isAdminOnlyEndpoint(ServerHttpRequest request) {
+        String path = normalizePath(request.getURI().getPath());
         org.springframework.http.HttpMethod method = request.getMethod();
 
-        if (path.startsWith("/rooms") || path.startsWith("/api/rooms")) {
-            return method == org.springframework.http.HttpMethod.POST ||
-                   method == org.springframework.http.HttpMethod.PUT ||
-                   method == org.springframework.http.HttpMethod.DELETE;
+        // Room creation, updates, and deletion require ADMIN
+        if (path.startsWith("/rooms")) {
+            return method == org.springframework.http.HttpMethod.POST
+                    || method == org.springframework.http.HttpMethod.PUT
+                    || method == org.springframework.http.HttpMethod.DELETE;
         }
+
+        // Listing all bookings or querying room active booking count or reports requires ADMIN
+        if (method == org.springframework.http.HttpMethod.GET
+                && ("/bookings".equals(path) || path.startsWith("/bookings/room/") || path.startsWith("/bookings/reports"))) {
+            return true;
+        }
+
+        // Listing all users requires ADMIN
+        if (method == org.springframework.http.HttpMethod.GET && "/users".equals(path)) {
+            return true;
+        }
+
         return false;
+    }
+
+    private Long extractScopedUserId(String rawPath) {
+        String path = normalizePath(rawPath);
+        if (path.startsWith("/bookings/user/")) {
+            return parseTrailingId(path.substring("/bookings/user/".length()));
+        }
+        if (path.startsWith("/users/")) {
+            String segment = path.substring("/users/".length());
+            if (!segment.equalsIgnoreCase("login") && !segment.equalsIgnoreCase("register")) {
+                return parseTrailingId(segment);
+            }
+        }
+        return null;
+    }
+
+    private Long parseTrailingId(String segment) {
+        if (segment == null || segment.contains("/") || segment.isBlank()) {
+            return null;
+        }
+        try {
+            return Long.parseLong(segment);
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
     private Mono<Void> onError(ServerWebExchange exchange, String message, HttpStatus httpStatus) {
